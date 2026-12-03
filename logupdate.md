@@ -18,6 +18,113 @@ Format:
 
 ---
 
+## 2026-12-03 — Free-trial rules: one account-wide trial with countdown
+
+**Changed** — Trial usage is now resolved account-wide across both ladders
+(`resolveTrialUsage` sums every `user_role` row), so a trial started as an
+exhibitor also removes the professional trial CTA and vice versa. `startTrial`
+rejects any second trial instead of extending the first, and still starts with
+no payment step. `/dashboard/plans` receives the account trial state: the trial
+button is hidden once a trial is spent, and while a trial is running its tier
+shows a "Trial active" badge with an enabled "Subscribe" action instead of a
+disabled "Your plan" button, so the user can convert at any time. The Add
+Product page passes the active trial countdown to `ProductForm`, which shows
+"X days left in your free trial" above the plan-limit banner with a Subscribe
+link. Trial plan limits (categories and products) continue to come from the
+trial plan slug through `getTrialState` / `getExhibitorLimitSummary`; subscribing
+runs the existing `setRolePlan` → `clearTrial` path, which clears the active
+trial stamps but leaves `trial_used_at` set.
+
+**Why** — The trial rules require 14 days from click, no card, one trial per
+account on any plan, a visible countdown, the chosen plan's limits while
+trialing, and the ability to subscribe mid-trial.
+
+**Verified** — `npm run type-check` and `npm run build` pass.
+
+**Follow-ups** — Apply `drizzle/0069_trial_used.sql` to every environment before
+deploying this build.
+
+---
+
+## 2026-12-03 — Persist "trial already used" across subscription lapses
+
+**Changed** — Added `user_role.trial_used_at` (`drizzle/0069_trial_used.sql`,
+backfilled from existing `trial_ends_at` / `trial_plan`). `startTrial` stamps it
+with `COALESCE(trial_used_at, now())`, so cancelling a subscription no longer
+erases the fact that the free trial was spent. Exhibitor trial eligibility reads
+`trial_used_at`, so a lapsed subscriber still sees only "Subscribe" on the
+monthly cards and the server action rejects a second trial. Inserting a fresh
+trial row sets the marker as well.
+
+**Why** — `trial_ends_at` / `trial_plan` are cleared when a user subscribes;
+without a permanent marker, a later lapse made the account look eligible for a
+second free trial.
+
+**Verified** — `npm run type-check` and `npm run build` pass.
+
+**Follow-ups** — Apply `drizzle/0069_trial_used.sql` to each environment.
+
+---
+
+## 2026-12-03 — Free-trial CTA only on monthly exhibitor plans
+
+**Changed** — On `/dashboard/plans/exhibitor`, the green trial button now renders
+only on the Monthly tab and only when the account can still start a trial; it
+reads "Start 14-day free trial". The paid action below it is always labeled
+"Subscribe". Bi-Annual and Annual tabs show just "Subscribe". Trial eligibility
+is resolved on the server (`getMyExhibitorTrialEligibility`) and passed into the
+plans client, so switching cycles updates the buttons immediately without a
+refetch. An active trial, a used/expired trial, or an active paid plan makes the
+account ineligible; users without an exhibitor row remain eligible and are
+routed through registration on click. `startTrial` now enforces the same
+one-trial rule for exhibitor plans server-side.
+
+**Why** — Free trials are a monthly-plan offer; bi-annual/annual plans and
+accounts that already spent their trial should only see "Subscribe".
+
+**Verified** — `npm run type-check` and `npm run build` pass.
+
+---
+
+## 2026-12-03 — Simplified the top of the exhibitor plans page
+
+**Changed** — `/dashboard/plans/exhibitor` now shows only the "Subscription Plan"
+heading and a "Pick a plan to start selling" subheading, immediately followed by
+the billing-cycle switch and plan cards. The yellow registration notice and its
+CTA are gone, and the green "Complete exhibitor registration" button no longer
+renders on non-exhibitor cards. The page is top-aligned with tighter spacing
+(`items-start`, smaller vertical padding/margins) so plan names and prices are
+visible on a laptop without scrolling; the cycle switch becomes full-width with
+smaller labels on phones. The existing green "Start 14-day trial" action is
+retained for registered exhibitors.
+
+**Why** — The top of the page buried the plans under duplicate registration
+CTAs and excessive spacing.
+
+**Verified** — `npm run type-check` and `npm run build` pass.
+
+---
+
+## 2026-12-03 — Exhibitor guidelines accepted exactly once
+
+**Changed** — Guideline copy, display date, and version now live in
+`lib/exhibitor-guidelines.ts`. `hasAcceptedExhibitorGuidelines` compares the
+stored `guideline_version` with the current version instead of treating any row
+as valid, and a new `getMyExhibitorGuidelineAcceptanceStatus` reports the stored
+version/timestamp. The exhibitor onboarding wizard no longer contains a second
+guidelines step (3 steps: identity → documents → summary); `ExhibitorGate`
+redirects users without a current acceptance to the Showcase Product guidelines
+screen, which remains the single acceptance point and still routes to the plans
+page. Existing exhibitors with no acceptance row are not interrupted; a stored
+older version does prompt re-acceptance. Acceptance continues to store the
+version and timestamp.
+
+**Why** — New users were asked to accept the same guidelines twice: once from
+Showcase Product and again after "Complete exhibitor registration". Version
+comparison also makes the "only show again when the guidelines change"
+requirement real.
+
+**Verified** — `npm run type-check` and `npm run build` pass.
 ## 2026-11-28 — Admin Dashboard cards follow ticket-62 section access
 
 **Changed** — Extracted the ticket-62 `ROLE_ACCESS` table from

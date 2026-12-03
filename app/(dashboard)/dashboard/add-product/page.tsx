@@ -4,8 +4,9 @@ import { ExhibitorGuidelinesStep } from "./guidelines-step";
 import { getViewer } from "@/lib/viewer-server";
 import { getExhibitorLimitSummary, getTrialState } from "@/lib/services/exhibitor-trial";
 import { getMyCompany } from "@/lib/services/company";
-import { hasAcceptedExhibitorGuidelines } from "@/lib/services/exhibitor-onboarding";
+import { getMyExhibitorGuidelineAcceptanceStatus } from "@/lib/services/exhibitor-onboarding";
 import { ExhibitorGate } from "@/components/dashboard/onboarding/exhibitor-gate";
+import { PLAN_LABEL } from "@/lib/entitlements";
 
 export const metadata = { title: "Showcase Product" };
 
@@ -13,8 +14,10 @@ export const metadata = { title: "Showcase Product" };
  * Showcase Product funnel, in order: guidelines → exhibitor registration →
  * subscription plans/trial → the Add Product form.
  *
- * - A user who has never accepted the guidelines and is not yet an exhibitor
- *   sees the guidelines first.
+ * - The guidelines are accepted here, once. A user whose stored acceptance is
+ *   missing or for an older guideline version sees this step before anything
+ *   else. Existing exhibitors with no acceptance row (legacy accounts) are not
+ *   re-prompted unless they have accepted a version that has since changed.
  * - Non-exhibitor users must complete exhibitor registration (company/profile
  *   setup, which grants the exhibitor role) before they can start a 14-day
  *   trial or subscribe to a plan.
@@ -25,10 +28,14 @@ export const metadata = { title: "Showcase Product" };
 export default async function AddProductPage() {
   const viewer = await getViewer();
   const isExhibitor = viewer.heldRoles.has("exhibitor") || viewer.activeRole === "exhibitor";
+  const guidelineStatus = await getMyExhibitorGuidelineAcceptanceStatus();
+  // A stale version always re-prompts. A missing row only blocks non-exhibitors;
+  // legacy exhibitors predate this consent record and shouldn't be interrupted.
+  const needsGuidelines =
+    !guidelineStatus.accepted && (!isExhibitor || guidelineStatus.version !== null);
 
+  if (needsGuidelines) return <ExhibitorGuidelinesStep />;
   if (!isExhibitor) {
-    const accepted = await hasAcceptedExhibitorGuidelines();
-    if (!accepted) return <ExhibitorGuidelinesStep />;
     // New users must be registered as exhibitors before they can apply for a
     // 14-day trial or subscribe. Show the exhibitor registration/onboarding form.
     return <ExhibitorGate />;
@@ -45,5 +52,11 @@ export default async function AddProductPage() {
   ]);
   const allowedCategories = company?.data?.categories ?? [];
 
-  return <AddProductForm allowedCategories={allowedCategories} limits={limits} />;
+  return (
+    <AddProductForm
+      allowedCategories={allowedCategories}
+      limits={limits}
+      trial={trial?.inTrial ? { daysLeft: trial.daysLeft, planLabel: PLAN_LABEL[trial.plan] } : null}
+    />
+  );
 }
