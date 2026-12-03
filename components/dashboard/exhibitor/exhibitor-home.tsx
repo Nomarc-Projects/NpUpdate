@@ -21,6 +21,7 @@ import { getUnreadCount } from "@/lib/services/messaging";
 import { getMyNotifications, type NotificationRow } from "@/lib/services/notifications";
 import { getTrialState } from "@/lib/services/exhibitor-trial";
 import type { TrialState } from "@/lib/services/exhibitor-trial-rules";
+import { TrialEndedBanner } from "@/components/dashboard/exhibitor/trial-ended-banner";
 import { RecommendationsPanel } from "@/components/dashboard/shared/recommendations-panel";
 import { AdsBoardPanel } from "@/components/dashboard/shared/ads-board-panel";
 import { TourWizardButton } from "@/components/tour/tour-wizard-button";
@@ -365,6 +366,8 @@ export function ExhibitorHome() {
         </div>
         <TourWizardButton />
       </div>
+
+      {trial?.trialEnded && <TrialEndedBanner className="mb-6" />}
 
       <div className={cn(!isDrafts && "flex flex-col gap-6 lg:flex-row")}>
         {/* left identity card (hidden on drafts full-width view) */}

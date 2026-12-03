@@ -3,6 +3,7 @@ import { timingSafeEqual } from "node:crypto";
 import { drainCampaign, pendingCampaignIds } from "@/lib/services/campaign-drain";
 import { getMailThroughput } from "@/lib/services/platform-settings-read";
 import { fireDueScheduledCampaign, dueCampaignIds } from "@/lib/services/campaigns";
+import { sweepTrialEndedEmails } from "@/lib/services/trial-expiry";
 
 export const dynamic = "force-dynamic";
 
@@ -46,6 +47,11 @@ export async function POST(req: NextRequest) {
     // whether this endpoint exists.
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
+
+  // The timer is the app's closest thing to a clock. Piggyback the lazy
+  // trial-expiry notices here so a lapsed exhibitor is emailed within a tick
+  // even if they never reopen the dashboard; the marker makes this idempotent.
+  await sweepTrialEndedEmails();
 
   const { batchSize } = await getMailThroughput();
   const ids = await pendingCampaignIds();

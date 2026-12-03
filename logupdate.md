@@ -18,6 +18,38 @@ Format:
 
 ---
 
+## 2026-12-03 — Trial expiry hides the catalogue until payment
+
+**Changed** — Public product reads (`getProductsForBrowse`,
+`getBrowseProductById`, and the product strip on `getCompanyById`) now share a
+`publicShowroomVisibility()` predicate. When an exhibitor's 14-day trial has
+elapsed and there is no live paid period (`current_period_end` in the future),
+the predicate excludes that company's products from the Exhibition Hub, the
+hub's client-side search, saved products and direct product links. The rows are
+not changed or deleted: `getMyProducts`, the editor and every owner-gated
+mutation in `products.ts` remain unfiltered, so the exhibitor can still sign in,
+see the catalogue and edit it. Because visibility is evaluated on each read,
+`setRolePlan` clearing `trial_ends_at` on payment makes the products public again
+on the next request — no restoration job. `getTrialState()` now drives a
+`TrialEndedBanner` with the exact required copy and a Subscribe button on the
+exhibitor dashboard and My Products. The one-time notice email ("Your free
+trial has ended. Your products are hidden. Subscribe to show them again.") is
+swept lazily from `getTrialState()` and from the existing mail-drain tick,
+claiming `user_role.trial_ended_email_sent_at` with a conditional UPDATE before
+sending so concurrent ticks cannot double-send; a failed send releases the claim
+for retry. Migration `0071_trial_ended_email.sql` adds the marker column.
+
+**Why** — A lapsed trial must not keep selling, but the exhibitor must not lose
+their catalogue either. Paying has to restore visibility immediately and the
+"products are hidden" email must go out once.
+
+**Verified** — `npx tsc --noEmit` passes.
+
+**Follow-ups** — Apply `drizzle/0071_trial_ended_email.sql` alongside
+`0070_trial_used.sql` in each environment before deploying.
+
+---
+
 ## 2026-12-03 — Free-trial rules: one account-wide trial with countdown
 
 **Changed** — Trial usage is now resolved account-wide across both ladders
@@ -41,14 +73,14 @@ trialing, and the ability to subscribe mid-trial.
 
 **Verified** — `npm run type-check` and `npm run build` pass.
 
-**Follow-ups** — Apply `drizzle/0069_trial_used.sql` to every environment before
+**Follow-ups** — Apply `drizzle/0070_trial_used.sql` to every environment before
 deploying this build.
 
 ---
 
 ## 2026-12-03 — Persist "trial already used" across subscription lapses
 
-**Changed** — Added `user_role.trial_used_at` (`drizzle/0069_trial_used.sql`,
+**Changed** — Added `user_role.trial_used_at` (`drizzle/0070_trial_used.sql`,
 backfilled from existing `trial_ends_at` / `trial_plan`). `startTrial` stamps it
 with `COALESCE(trial_used_at, now())`, so cancelling a subscription no longer
 erases the fact that the free trial was spent. Exhibitor trial eligibility reads
@@ -62,7 +94,7 @@ second free trial.
 
 **Verified** — `npm run type-check` and `npm run build` pass.
 
-**Follow-ups** — Apply `drizzle/0069_trial_used.sql` to each environment.
+**Follow-ups** — Apply `drizzle/0070_trial_used.sql` to each environment.
 
 ---
 

@@ -11,12 +11,15 @@ import {
   getExhibitorTotalListingCap,
 } from "@/lib/services/exhibitor-plan-rules";
 import { getActiveTrial } from "@/lib/services/trial";
+import { sweepTrialEndedEmails } from "@/lib/services/trial-expiry";
 
 /**
  * Exhibitor publishing requires an active paid plan OR an active 14-day trial.
  * Account setup (the onboarding wizard) grants the exhibitor role; "Start
- * 14-day trial" activates the trial on the plans screen. A lapsed trial stops
- * new publishing but deliberately leaves already-published products listed.
+ * 14-day trial" activates the trial on the plans screen. When a trial lapses
+ * unpaid, new publishing is blocked AND the catalogue is withheld from public
+ * reads (see product-visibility.ts) — the products themselves are kept and
+ * remain editable in the owner's dashboard.
  *
  * The rule lives here alone. `createProduct`, `setProductStatus`, the catalog
  * UI and the billing panel all defer to `getTrialState()` — a second copy of
@@ -63,10 +66,11 @@ export async function resolveExhibitorPlan(uid: string): Promise<ExhibitorPlan> 
 /**
  * Current publishing standing for the signed-in exhibitor.
  *
- * Expiry is read lazily (there is no cron in this app). Products already
- * published are intentionally NOT retired when the trial ends: they stay on
- * the exhibition hub, while new publishing is blocked and buyer enquiries are
- * disabled until the exhibitor subscribes.
+ * Expiry is read lazily (there is no cron in this app). When the trial lapses
+ * unpaid, `trialEnded` turns on the dashboard banner and public reads hide the
+ * catalogue via `publicShowroomVisibility()`; the rows stay in the owner's
+ * account and remain editable. The same read opportunistically sends the
+ * one-time "products are hidden" email if it hasn't gone out yet.
  */
 export async function getTrialState(): Promise<TrialState> {
   const uid = await requireUserId();
@@ -88,13 +92,20 @@ export async function getTrialState(): Promise<TrialState> {
   const subscribed = plan !== "free" && !inPlanTrial;
 
   // A trial that ran out without a paid plan taking over — drives the
-  // "subscribe to continue" prompt. Purchasing clears trialEndsAt.
+  // "subscribe to continue" prompt and the one-time notice email. Purchasing
+  // clears trialEndsAt.
   const [role] = await db
-    .select({ trialEndsAt: userRole.trialEndsAt })
+    .select({ trialEndsAt: userRole.trialEndsAt, trialEndedEmailSentAt: userRole.trialEndedEmailSentAt })
     .from(userRole)
     .where(and(eq(userRole.userId, uid), eq(userRole.role, "exhibitor"), eq(userRole.status, "active")))
     .limit(1);
   const trialEnded = !inPlanTrial && !!role?.trialEndsAt && role.trialEndsAt.getTime() <= Date.now();
+
+  // Only pay for the sweep query when this account is newly lapsed and the
+  // notice hasn't been claimed yet.
+  if (trialEnded && !role?.trialEndedEmailSentAt) {
+    await sweepTrialEndedEmails(uid);
+  }
 
   const [pub] = await db
     .select({ n: count() })
