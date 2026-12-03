@@ -1125,6 +1125,8 @@ export const userRole = pgTable(
     trialEndsAt: timestamp("trial_ends_at", { withTimezone: true }),
     /** Plan being trialed. Null when no trial active. */
     trialPlan: text("trial_plan"),
+    /** When a free trial was first started. Never cleared — marks it as spent. */
+    trialUsedAt: timestamp("trial_used_at", { withTimezone: true }),
     grantedAt: timestamp("granted_at", { withTimezone: true }).defaultNow().notNull(),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
     grantedBy: text("granted_by"), // admin userId when source = admin_grant

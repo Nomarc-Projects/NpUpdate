@@ -4,7 +4,7 @@ import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowRight, FileText, ImagePlus, Loader2, Plus, Star, Trash2, X } from "lucide-react";
+import { ArrowRight, Clock, FileText, ImagePlus, Loader2, Plus, Star, Trash2, X } from "lucide-react";
 import { Field, inputClass } from "@/components/ui/modal";
 import { PlanLimitBanner } from "@/components/dashboard/exhibitor/plan-limit-banner";
 import { addVariant, createProduct, removeVariant, updateProduct, updateVariant, type ProductForEdit, type ProductInput, type ProductStatus, type VariantRow } from "@/lib/services/products";
@@ -81,10 +81,12 @@ export type ProductFormProps = {
   product?: ProductForEdit;
   allowedCategories?: string[];
   limits?: ExhibitorLimitSummary | null;
+  /** Set while a 14-day trial is running — drives the countdown banner. */
+  trial?: { daysLeft: number; planLabel: string } | null;
 };
 
 /** One catalog editor for new listings and existing products. */
-export function ProductForm({ mode, product, allowedCategories = [], limits = null }: ProductFormProps) {
+export function ProductForm({ mode, product, allowedCategories = [], limits = null, trial = null }: ProductFormProps) {
   const editing = mode === "edit";
   const router = useRouter();
   const initialUnit = product?.unit ?? (editing ? "" : PRODUCT_UNITS[0]);
@@ -399,6 +401,27 @@ export function ProductForm({ mode, product, allowedCategories = [], limits = nu
 
   return (
     <div className="mx-auto max-w-[1180px] px-5 py-6 sm:px-6 lg:px-8">
+      {trial && (
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#16a34a]/30 bg-[#f0fdf4] px-4 py-3 dark:border-[#16a34a]/40 dark:bg-[#16a34a]/10">
+          <div className="flex items-start gap-2.5">
+            <Clock size={16} className="mt-0.5 flex-shrink-0 text-[#16a34a]" />
+            <div>
+              <p className="text-[12.5px] font-semibold text-[#1e1e1e] dark:text-white">
+                {trial.daysLeft} {trial.daysLeft === 1 ? "day" : "days"} left in your free trial
+              </p>
+              <p className="mt-0.5 text-[12px] text-[#6b6b6b] dark:text-white/60">
+                {trial.planLabel} limits apply during the trial. Subscribe any time to keep them.
+              </p>
+            </div>
+          </div>
+          <Link
+            href="/dashboard/plans/exhibitor"
+            className="inline-flex flex-shrink-0 items-center gap-1.5 rounded-lg bg-[#16a34a] px-3.5 py-2 text-[12.5px] font-semibold text-white transition-colors hover:bg-[#15803d]"
+          >
+            Subscribe
+          </Link>
+        </div>
+      )}
       {limits && <div className="mb-5"><PlanLimitBanner limits={limits} /></div>}
       <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div>

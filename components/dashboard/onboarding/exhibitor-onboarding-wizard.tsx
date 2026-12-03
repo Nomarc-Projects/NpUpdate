@@ -1,14 +1,13 @@
 "use client";
 
-import { useRef, useState, useEffect } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
-import { ArrowRight, X, Loader2, Camera, Paperclip, AlertCircle } from "lucide-react";
+import { ArrowRight, Loader2, Camera, Paperclip } from "lucide-react";
 import { toast } from "sonner";
 import { Field, inputClass } from "@/components/ui/modal";
 import { SelectMenu } from "@/components/ui/select-menu";
 import { MultiSelect } from "@/components/ui/multi-select";
-import { Logo } from "@/components/ui/logo";
 import { saveCompany } from "@/lib/services/company";
 import { submitKycDoc } from "@/lib/services/kyc";
 import { uploadFile } from "@/lib/upload-client";
@@ -19,7 +18,6 @@ import {
   WizardFooter,
   SegmentBar,
   StepHeader,
-  GuideSection,
   CancelSetupDialog,
   yellowBtn,
   ghostBtn,
@@ -39,51 +37,20 @@ const PRODUCT_CATEGORIES = [
   "Safety (PPE)",
 ];
 
-export type GuidelineSection = { title: string; items: [string, string][] };
-
-/** Single source of the guideline copy — rendered here and by the Add Product
- *  guidelines step so the two never drift. */
-export const EXHIBITOR_GUIDELINE_SECTIONS: GuidelineSection[] = [
-  {
-    title: "Profile & Catalog Requirements (The Basics)",
-    items: [
-      ["Accurate Identity", "Your company name, headquarters, and operational details must accurately reflect your legally registered business entity."],
-      ["Clear Product Specifications", "When listing products or heavy machinery, provide accurate technical specifications, material grades, and variations. Vague or deceptive descriptions are prohibited."],
-      ["Verifiable Credentials", "Any professional certifications you highlight on your company profile (e.g., ISO 9001:2015, SONCAP) must be current and verifiable."],
-      ["Inventory & Fulfillment Transparency", "Ensure your product availability statuses (e.g., “In Stock”) are kept up-to-date. If you are a supplier handling high-volume procurement, realistically represent your output capacity."],
-    ],
-  },
-  {
-    title: "Prohibited Content & Practices",
-    items: [
-      ["Counterfeit & Substandard Materials", "Listing counterfeit construction materials, uncertified heavy machinery, or materials that fail to meet recognized regional safety standards is strictly prohibited."],
-      ["Misrepresentation", "Do not misrepresent your company's size, primary industry, manufacturing capabilities, or identity."],
-      ["Bait-and-Switch Tactics", "Advertising materials at artificially low prices to attract quote requests, or delivering lower-tier materials than what was listed on your profile, will not be tolerated."],
-      ["Spam & Unsolicited Outreach", "Do not use the platform directory or messaging tools to spam professionals with irrelevant sales pitches or duplicate promotional messages."],
-    ],
-  },
-  {
-    title: "Trust, Verification & Enforcement",
-    items: [
-      ["Mandatory Identity Verification", "To fully activate your exhibitor profile and build instant credibility, you must submit legitimate business documents (CAC Certificate, CAC Status Report, TIN, and Valid Primary Contact ID) for Tier 2 review."],
-      ["Catalog Suspensions", "The platform administration reserves the right to review, edit, hide, or suspend any product listing or company profile that violates these guidelines."],
-      ["Account Action", "Serious violations, such as fraud, uploading forged CAC/TIN documents, or repeated reports of substandard materials, will result in the immediate revocation of your Trust Badge, removal of your product catalog, and permanent account closure."],
-    ],
-  },
-];
-
 /**
- * 4-step exhibitor onboarding: guidelines → business identity (name, address,
- * size, type, about, categories) → documents (logo, registration number, CAC
- * certificate) → summary. Final "Create Profile" calls saveCompany (grants
- * the exhibitor role). Matches the Figma flow's 3-segment progress bar —
- * unlike the employer wizard, there's no separate email/OTP step here.
+ * 3-step exhibitor onboarding: business identity (name, address, size, type,
+ * about, categories) → documents (logo, registration number, CAC certificate)
+ * → summary. Final "Create Profile" calls saveCompany (grants the exhibitor
+ * role).
+ *
+ * Guidelines acceptance is NOT part of this wizard. The Showcase Product flow
+ * owns that single acceptance screen, and ExhibitorGate sends users who have
+ * not accepted the current version there before onboarding.
  */
 export function ExhibitorOnboardingWizard() {
   const router = useRouter();
-  const { step, next, prev } = useMultiStep(4);
+  const { step, next, prev } = useMultiStep(3);
 
-  const [agreed, setAgreed] = useState(false);
   const [name, setName] = useState("");
   const [headquarters, setHeadquarters] = useState("");
   const [companySize, setCompanySize] = useState("");
@@ -156,7 +123,7 @@ export function ExhibitorOnboardingWizard() {
   }
 
   function requestClose() {
-    if (step === 3) { router.push("/dashboard"); return; }
+    if (step === 2) { router.push("/dashboard"); return; }
     setCancelOpen(true);
   }
 
@@ -179,42 +146,8 @@ export function ExhibitorOnboardingWizard() {
               exit={{ opacity: 0, x: -16 }}
               transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
             >
-              {/* ── Step 0 — Guidelines ─────────────────────────────── */}
+              {/* ── Step 0 — Business identity ──────────────────────── */}
               {step === 0 && (
-                <div>
-                  <div className="flex items-center justify-between border-b border-[#f0f0f0] pb-5 dark:border-white/10">
-                    <Logo size="sm" tone="auto" />
-                    <button onClick={requestClose} aria-label="Close" className="text-[#9a9a9a] transition-colors hover:text-[#1e1e1e] dark:hover:text-white"><X size={20} /></button>
-                  </div>
-                  <div className="border-b border-[#f0f0f0] py-7 text-center dark:border-white/10">
-                    <h1 className="text-[26px] font-bold leading-tight tracking-tight text-[#1e1e1e] dark:text-white">Nomarc Projects<br />Exhibitor Profile Guidelines</h1>
-                    <p className="mx-auto mt-3 max-w-md text-[13px] leading-relaxed text-[#6b6b6b] dark:text-white/55">Establish your business identity and maintain a trusted presence on the Nomarc Exhibition Hub.</p>
-                  </div>
-                  <div className="py-6">
-                    <p className="text-[12px] font-medium text-[#9a9a9a]">Updated July 10, 2026</p>
-                    <div className="mt-4 space-y-4 text-[13px] leading-relaxed text-[#3d3d3d] dark:text-white/70">
-                      <p>Welcome to the Nomarc Projects Exhibition Hub. To ensure a secure, transparent, and high-quality marketplace for all professionals and employers, we require all exhibitors to adhere to the following platform standards.</p>
-                      <p>By setting up an exhibitor profile and listing products, you agree to maintain these practices.</p>
-                    </div>
-
-                    {EXHIBITOR_GUIDELINE_SECTIONS.map((section) => (
-                      <GuideSection key={section.title} title={section.title} items={section.items} />
-                    ))}
-
-                    <label className="mt-7 flex items-start gap-2.5 text-[13px] text-[#3d3d3d] dark:text-white/70">
-                      <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="mt-0.5 h-4 w-4 flex-shrink-0 accent-[#ffd716]" />
-                      I have read and agree to abide by the Nomarc Platform Exhibitor Guidelines.
-                    </label>
-                    <div className="mt-6 flex items-center justify-end gap-2.5">
-                      <button onClick={requestClose} className={ghostBtn}>Cancel</button>
-                      <button disabled={!agreed} onClick={() => next()} className={yellowBtn}>Accept &amp; Continue</button>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* ── Step 1 — Business identity ──────────────────────── */}
-              {step === 1 && (
                 <div className="max-w-[640px] pb-2">
                   <SegmentBar current={0} total={3} />
                   <StepHeader
@@ -271,8 +204,8 @@ export function ExhibitorOnboardingWizard() {
                 </div>
               )}
 
-              {/* ── Step 2 — Documents ───────────────────────────────── */}
-              {step === 2 && (
+              {/* ── Step 1 — Documents ───────────────────────────────── */}
+              {step === 1 && (
                 <div className="max-w-[520px] pb-2">
                   <SegmentBar current={1} total={3} />
                   <StepHeader
@@ -325,8 +258,8 @@ export function ExhibitorOnboardingWizard() {
                 </div>
               )}
 
-              {/* ── Step 3 — Summary / confirmation ─────────────────── */}
-              {step === 3 && (
+              {/* ── Step 2 — Summary / confirmation ─────────────────── */}
+              {step === 2 && (
                 <div className="pb-2">
                   <SegmentBar current={2} total={3} />
                   <StepHeader title="Setup Exhibitor Profile" subtitle="You're all set! Your company profile is ready." onClose={requestClose} />

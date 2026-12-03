@@ -5,15 +5,18 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Loader2, X } from "lucide-react";
 import { Logo } from "@/components/ui/logo";
-import { EXHIBITOR_GUIDELINE_SECTIONS } from "@/components/dashboard/onboarding/exhibitor-onboarding-wizard";
+import {
+  EXHIBITOR_GUIDELINE_SECTIONS,
+  EXHIBITOR_GUIDELINE_UPDATED_LABEL,
+} from "@/lib/exhibitor-guidelines";
 import { acceptExhibitorGuidelines } from "@/lib/services/exhibitor-onboarding";
 import { GuideSection, ghostBtn, yellowBtn } from "@/components/dashboard/onboarding/wizard-chrome";
 
 /**
- * Stage 1 of the Showcase Product funnel: the exhibitor guidelines must be
- * accepted before subscription plans are shown. Acceptance is persisted
- * server-side (exhibitor_guideline_acceptance), so the funnel resumes where
- * the user left off after a reload.
+ * The single place users accept the exhibitor guidelines. Stage 1 of the
+ * Showcase Product funnel: acceptance is required before subscription plans
+ * are shown, and is persisted server-side (exhibitor_guideline_acceptance)
+ * with its version and timestamp, so an accepted user is never asked again.
  */
 export function ExhibitorGuidelinesStep() {
   const router = useRouter();
@@ -54,7 +57,7 @@ export function ExhibitorGuidelinesStep() {
         </div>
 
         <div className="px-6 py-6 sm:px-10">
-          <p className="text-[12px] font-medium text-[#9a9a9a]">Updated July 10, 2026</p>
+          <p className="text-[12px] font-medium text-[#9a9a9a]">Updated {EXHIBITOR_GUIDELINE_UPDATED_LABEL}</p>
           <div className="mt-4 space-y-4 text-[13px] leading-relaxed text-[#3d3d3d] dark:text-white/70">
             <p>Welcome to the Nomarc Exhibition Hub. To ensure a secure, transparent, and high-quality marketplace for buyers and exhibitors, all showcase accounts are required to adhere to the following platform standards.</p>
             <p>By listing products after setup and subscription, you agree to maintain these practices.</p>

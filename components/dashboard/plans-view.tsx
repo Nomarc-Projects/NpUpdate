@@ -45,7 +45,13 @@ type Ladder = {
   note?: string;
 };
 
-export function PlansView({ demoMode = false, unavailable = false, professionalEnabled = true }: { demoMode?: boolean; unavailable?: boolean; professionalEnabled?: boolean }) {
+export function PlansView({ demoMode = false, unavailable = false, professionalEnabled = true, canStartTrial = false, trial = null }: {
+  demoMode?: boolean;
+  unavailable?: boolean;
+  professionalEnabled?: boolean;
+  canStartTrial?: boolean;
+  trial?: { inTrial: boolean; plan: Plan | null; role: StackableRole | null; daysLeft: number } | null;
+}) {
   const viewer = useViewer();
   const router = useRouter();
   const [cycle, setCycle] = useState<BillingCycle>("monthly");
@@ -165,7 +171,11 @@ export function PlansView({ demoMode = false, unavailable = false, professionalE
 
             <div className={`grid grid-cols-1 sm:grid-cols-2 gap-4 ${ladder.cols}`}>
               {ladder.tiers.map((t) => {
-                const isCurrent = t.plan === ladder.current;
+                const inTrialForLadder = !!trial?.inTrial && trial.role === ladder.role;
+                const trialTier = inTrialForLadder && trial?.plan === t.plan;
+                // The trial tier is effectively "current", but the user must be
+                // able to subscribe to it at any time to convert the trial.
+                const isCurrent = t.plan === ladder.current && !trialTier;
                 const Icon = t.icon;
                 const saving = cycleSaving(t.plan, cycle);
                 return (
@@ -173,8 +183,9 @@ export function PlansView({ demoMode = false, unavailable = false, professionalE
                     <div className="flex items-center justify-between">
                       <div className="w-9 h-9 rounded-lg bg-[#fff7cc] dark:bg-[#ffd716]/10 flex items-center justify-center text-[#caa400]"><Icon size={18} /></div>
                       {isCurrent && <span className="text-[11px] font-bold text-[#16803c] bg-[#dcfce7] px-2 py-0.5 rounded-full">Current</span>}
+                      {trialTier && <span className="text-[11px] font-bold text-[#8a7400] bg-[#ffd716]/20 px-2 py-0.5 rounded-full">Trial active</span>}
                       {t.comingSoon && !isCurrent && <span className="text-[11px] font-bold text-[#8a7400] bg-[#ffd716]/20 px-2 py-0.5 rounded-full">Coming soon</span>}
-                      {t.popular && !isCurrent && !t.comingSoon && <span className="text-[11px] font-bold text-[#8a7400] bg-[#ffd716]/20 px-2 py-0.5 rounded-full">Most Popular</span>}
+                      {t.popular && !isCurrent && !t.comingSoon && !trialTier && <span className="text-[11px] font-bold text-[#8a7400] bg-[#ffd716]/20 px-2 py-0.5 rounded-full">Most Popular</span>}
                     </div>
                     <h3 className="mt-3 text-lg font-bold text-[#1e1e1e] dark:text-white">{PLAN_LABEL[t.plan]}</h3>
                     <p className="text-[12px] text-[#9a9a9a]">{t.tagline}</p>
@@ -189,13 +200,13 @@ export function PlansView({ demoMode = false, unavailable = false, professionalE
                     </ul>
 
                     <div className="mt-5 space-y-2">
-                      {isOnFree && t.plan !== "free" && !t.comingSoon && !ladder.disabled && (
+                      {isOnFree && t.plan !== "free" && !t.comingSoon && !ladder.disabled && canStartTrial && (
                         <button
                           disabled={busy === t.plan}
                           onClick={() => startTrialForPlan(t.plan)}
                           className="w-full py-2.5 rounded-lg text-sm font-semibold transition-colors disabled:cursor-not-allowed bg-[#16a34a] text-white hover:bg-[#15803d]"
                         >
-                          {busy === t.plan ? "Starting…" : <span className="inline-flex items-center justify-center gap-1.5"><Clock size={13} /> Start 14-day trial</span>}
+                          {busy === t.plan ? "Starting…" : <span className="inline-flex items-center justify-center gap-1.5"><Clock size={13} /> Start 14-day free trial</span>}
                         </button>
                       )}
                       <button
@@ -206,7 +217,7 @@ export function PlansView({ demoMode = false, unavailable = false, professionalE
                           : t.comingSoon || ladder.disabled ? "bg-[#f0f0f0] dark:bg-white/10 text-[#9a9a9a]"
                           : "bg-[#ffd716] text-[#1e1e1e] hover:bg-[#e6c114]"
                         }`}>
-                        {busy === t.plan ? "Updating…" : isCurrent ? "Your plan" : t.comingSoon ? <span className="inline-flex items-center gap-1.5"><Lock size={13} /> Coming soon</span> : ladder.disabled ? "Unavailable" : t.plan === "free" ? "Switch to Free" : isOnFree ? `Subscribe to ${PLAN_LABEL[t.plan]}` : `Choose ${PLAN_LABEL[t.plan]}`}
+                        {busy === t.plan ? "Updating…" : isCurrent ? "Your plan" : t.comingSoon ? <span className="inline-flex items-center gap-1.5"><Lock size={13} /> Coming soon</span> : ladder.disabled ? "Unavailable" : trialTier ? "Subscribe" : t.plan === "free" ? "Switch to Free" : isOnFree ? `Subscribe to ${PLAN_LABEL[t.plan]}` : `Choose ${PLAN_LABEL[t.plan]}`}
                       </button>
                     </div>
                   </div>
