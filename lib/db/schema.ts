@@ -1127,6 +1127,9 @@ export const userRole = pgTable(
     trialPlan: text("trial_plan"),
     /** When a free trial was first started. Never cleared — marks it as spent. */
     trialUsedAt: timestamp("trial_used_at", { withTimezone: true }),
+    /** When the "trial ended, products hidden" email went out. Null until then;
+     *  never reset, so the notice is sent at most once per role row. */
+    trialEndedEmailSentAt: timestamp("trial_ended_email_sent_at", { withTimezone: true }),
     grantedAt: timestamp("granted_at", { withTimezone: true }).defaultNow().notNull(),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
     grantedBy: text("granted_by"), // admin userId when source = admin_grant

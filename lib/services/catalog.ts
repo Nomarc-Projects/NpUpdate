@@ -7,6 +7,7 @@ import { getViewer } from "@/lib/viewer-server";
 import { can } from "@/lib/entitlements";
 import type { CatalogProduct } from "@/lib/sample-catalog";
 import { deliveryTag, isDeliveryMode, type DeliveryMode } from "@/lib/product-delivery";
+import { publicShowroomVisibility } from "@/lib/services/product-visibility";
 
 /**
  * Jobs are a professional-only surface. These exports live in a `"use server"`
@@ -156,7 +157,13 @@ export async function getPublicJobById(id: string): Promise<JobCard | null> {
   return j ? toJobCard(j) : null;
 }
 
-/** Published products joined with their company (supplier + location). */
+/**
+ * Published products joined with their company (supplier + location).
+ *
+ * `publicShowroomVisibility()` keeps a lapsed trial's catalogue out of the Hub,
+ * category rails and the hub's client-side search. Owner-facing reads in
+ * products.ts deliberately do not use this filter.
+ */
 export async function getProductsForBrowse(): Promise<ProductCard[]> {
   // Select explicit columns rather than `SELECT *` so the public hub keeps
   // working even on databases where the `lead_time_value`/`lead_time_unit`
@@ -174,7 +181,7 @@ export async function getProductsForBrowse(): Promise<ProductCard[]> {
     })
     .from(product)
     .innerJoin(company, eq(product.companyId, company.id))
-      .where(eq(product.draft, false))
+      .where(and(eq(product.draft, false), publicShowroomVisibility()))
       .orderBy(desc(company.verified), desc(product.createdAt));
 
   const deliveryById = await getDeliveryInfo(rows.map((row) => row.id));
@@ -237,7 +244,7 @@ export async function getBrowseProductById(productId: string): Promise<CatalogPr
     })
     .from(product)
     .innerJoin(company, eq(product.companyId, company.id))
-    .where(and(eq(product.id, productId), eq(product.draft, false)))
+    .where(and(eq(product.id, productId), eq(product.draft, false), publicShowroomVisibility()))
     .limit(1);
   const row = rows[0];
   if (!row) return null;

@@ -11,6 +11,7 @@ import { ensureCompany, getOwnCompany } from "@/lib/company-internal";
 import { grantRole } from "@/lib/roles-internal";
 import { asExhibitorPlan, getNextPlan, PLAN_LABEL } from "@/lib/entitlements";
 import { EXHIBITOR_CATEGORY_CAP, DEFAULT_EXHIBITOR_PLAN } from "@/lib/services/exhibitor-plan-rules";
+import { publicShowroomVisibility } from "@/lib/services/product-visibility";
 
 const bump = () => { revalidatePath("/dashboard/company"); revalidatePath("/dashboard"); };
 
@@ -227,7 +228,14 @@ export async function getCompanyById(id: string): Promise<CompanyDetail | null> 
           id: product.id, name: product.name, coverUrl: product.coverUrl, tags: product.tags,
         })
         .from(product)
-        .where(and(eq(product.companyId, id), eq(product.draft, false)))
+        .innerJoin(company, eq(product.companyId, company.id))
+        .where(and(
+          eq(product.companyId, id),
+          eq(product.draft, false),
+          // A lapsed trial hides the catalogue here too — this is a public
+          // exhibitor profile, not the owner's private product screen.
+          publicShowroomVisibility(),
+        ))
         .limit(12);
       products = rows.map((p) => ({ id: p.id, name: p.name, coverUrl: p.coverUrl, tags: p.tags ?? [] }));
     } catch { /* table may be empty pre-seed */ }

@@ -15,6 +15,7 @@ import { DashBanner, BannerContent, bannerBtn } from "@/components/dashboard/das
 import { Pagination } from "@/components/ui/pagination";
 import { r2Url } from "@/lib/r2-public";
 import { PlanLimitBanner } from "@/components/dashboard/exhibitor/plan-limit-banner";
+import { TrialEndedBanner } from "@/components/dashboard/exhibitor/trial-ended-banner";
 import type { ExhibitorLimitSummary } from "@/lib/services/exhibitor-trial-rules";
 import { parseDeliveryMode } from "@/lib/product-delivery";
 
@@ -187,7 +188,12 @@ function toXls(rows: MyProduct[]) {
   return `<html xmlns:o="urn:schemas-microsoft-com:office:office"><head><meta charset="utf-8"></head><body><table border="1">${body}</table></body></html>`;
 }
 
-export function ProductsManager({ products, limits = null }: { products: MyProduct[]; limits?: ExhibitorLimitSummary | null }) {
+export function ProductsManager({ products, limits = null, trialEnded = false }: {
+  products: MyProduct[];
+  limits?: ExhibitorLimitSummary | null;
+  /** The trial lapsed unpaid — the catalogue is hidden from buyers until they subscribe. */
+  trialEnded?: boolean;
+}) {
   const router = useRouter();
   const [list, setList] = useState(products);
   const [tab, setTab] = useState<ProductStatus | "all">("all");
@@ -259,6 +265,8 @@ export function ProductsManager({ products, limits = null }: { products: MyProdu
           }
         />
       </DashBanner>
+
+      {trialEnded && <TrialEndedBanner className="mt-4" />}
 
       {limits && <div className="mt-4"><PlanLimitBanner limits={limits} /></div>}
 

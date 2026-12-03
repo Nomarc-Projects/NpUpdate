@@ -5,7 +5,7 @@
 -- trial_used_at is set when a trial starts and never cleared, so "one free
 -- trial per account" survives cancellation and re-subscription.
 --
--- Apply: DATABASE_URL='postgresql://…' node scripts/apply-migration.cjs drizzle/0069_trial_used.sql
+-- Apply: DATABASE_URL='postgresql://…' node scripts/apply-migration.cjs drizzle/0070_trial_used.sql
 
 ALTER TABLE "user_role" ADD COLUMN IF NOT EXISTS "trial_used_at" timestamptz;
 

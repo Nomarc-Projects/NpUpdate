@@ -1,7 +1,7 @@
 import { ProductsManager } from "@/components/dashboard/exhibitor/products-manager";
 import { ExhibitorGate } from "@/components/dashboard/onboarding/exhibitor-gate";
 import { getMyProducts } from "@/lib/services/products";
-import { getExhibitorLimitSummary } from "@/lib/services/exhibitor-trial";
+import { getExhibitorLimitSummary, getTrialState } from "@/lib/services/exhibitor-trial";
 import { getViewer } from "@/lib/viewer-server";
 import { can } from "@/lib/entitlements";
 
@@ -17,9 +17,10 @@ export default async function MyProductsPage() {
       />
     );
   }
-  const [products, limits] = await Promise.all([
+  const [products, limits, trial] = await Promise.all([
     getMyProducts(),
     getExhibitorLimitSummary().catch(() => null),
+    getTrialState().catch(() => null),
   ]);
-  return <ProductsManager products={products} limits={limits} />;
+  return <ProductsManager products={products} limits={limits} trialEnded={trial?.trialEnded ?? false} />;
 }
