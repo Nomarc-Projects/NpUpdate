@@ -18,6 +18,37 @@ Format:
 
 ---
 
+## 2026-12-06 — Day-10 and day-13 free-trial reminders
+
+**Changed** — `lib/services/trial-expiry.ts` now also sweeps two in-trial
+reminders: day 10 (4 days left) and day 13 (1 day left). Each one inserts a
+`trial_reminder` in-app notification and sends one branded email, both with a
+"Subscribe now" CTA pointing at `/dashboard/plans/exhibitor`. The exact subjects
+and copy from the brief are used, with the recipient's first name escaped into
+the message. Delivery is claimed per milestone with a conditional UPDATE on
+`user_role.trial_reminder_10_sent_at` / `trial_reminder_13_sent_at` before
+anything is sent, and the notification insert is guarded by a title check so a
+retry after a failed email cannot add a second notification. A failed send
+releases the claim for the next tick to retry. The sweep rides the existing
+lazy clock: the mail-drain route calls it every tick and `getTrialState()` calls
+it for the signed-in account during the final four days, so a dashboard visit
+still delivers a due reminder even if the drain is down. Paying runs
+`clearTrial`, which nulls `trial_ends_at` and removes the account from the
+candidate query, so a subscriber gets no later reminder. The day-10 claim is
+bounded to "more than 1 day left" so an outage cannot deliver both reminders in
+one tick. `components/dashboard/notification-bell.tsx` and
+`components/dashboard/notifications-view.tsx` label the CTA "Subscribe now" for
+this type (with a clock icon). Migration `0072_trial_reminders.sql` adds the two
+marker columns.
+
+**Why** — Give trial users a clear, repeated nudge before hidden products cost
+them buyer visibility, without spamming subscribers or double-sending on retry.
+
+**Verified** — `npx tsc --noEmit` and `npm run build` pass. Typecheck confirms
+the new schema fields and notification type wire through.
+
+---
+
 ## 2026-12-03 — Trial expiry hides the catalogue until payment
 
 **Changed** — Public product reads (`getProductsForBrowse`,

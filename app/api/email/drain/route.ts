@@ -3,7 +3,7 @@ import { timingSafeEqual } from "node:crypto";
 import { drainCampaign, pendingCampaignIds } from "@/lib/services/campaign-drain";
 import { getMailThroughput } from "@/lib/services/platform-settings-read";
 import { fireDueScheduledCampaign, dueCampaignIds } from "@/lib/services/campaigns";
-import { sweepTrialEndedEmails } from "@/lib/services/trial-expiry";
+import { sweepTrialEndedEmails, sweepTrialReminders } from "@/lib/services/trial-expiry";
 
 export const dynamic = "force-dynamic";
 
@@ -52,6 +52,9 @@ export async function POST(req: NextRequest) {
   // trial-expiry notices here so a lapsed exhibitor is emailed within a tick
   // even if they never reopen the dashboard; the marker makes this idempotent.
   await sweepTrialEndedEmails();
+  // Day-10/day-13 in-trial nudges. The same tick is the only clock, so this is
+  // what delivers them even if the exhibitor never reopens the dashboard.
+  await sweepTrialReminders();
 
   const { batchSize } = await getMailThroughput();
   const ids = await pendingCampaignIds();
