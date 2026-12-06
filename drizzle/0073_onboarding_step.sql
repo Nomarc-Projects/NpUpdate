@@ -1,0 +1,3 @@
+-- Add onboarding_step column to track which step the user stopped at
+-- Values: 'step-1' (business identity), 'step-2' (documents), 'step-3' (complete)
+-- Null means either never started or the field wasn't set yetALTER TABLE company ADD COLUMN onboarding_step text;
