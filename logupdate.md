@@ -18,6 +18,46 @@ Format:
 
 ---
 
+## 2026-12-06 — One straight exhibitor onboarding flow
+
+**Changed** — The Showcase Product funnel now runs in the order a buyer needs:
+guidelines → plan/trial (or paid checkout) → company profile → Add Product.
+`app/(dashboard)/dashboard/add-product/page.tsx` checks the plan with
+`resolveExhibitorPlan()` *before* the company row, so a buyer who just started a
+trial or paid is sent to profile setup instead of back to the plans page. A
+missing plan still redirects to `/dashboard/plans/exhibitor`, and the product
+form re-checks `getTrialState()` before rendering. `startTrial()` no longer
+requires a pre-existing exhibitor role or company — it upserts the role with the
+chosen plan, which is what lets a first-time buyer start a trial before profile
+setup. Paid checkout already creates/updates the role through `setRolePlan()`.
+
+The exhibitor plans client lost its "complete your exhibitor registration"
+dead-ends: Start 14-day free trial and Subscribe both work for new accounts, and
+trial success routes straight to `/dashboard/add-product`. Demo-mode checkout
+does the same. `components/dashboard/checkout-view.tsx` returns "Back to plans"
+to the correct ladder with `?payment=cancelled`, and `verifyAndApply()` now
+returns the plan on failures too, so `billing/verify` can send failed/cancelled
+exhibitor payments to `/dashboard/plans/exhibitor?payment=failed|cancelled`
+instead of the profile step. A new `PaymentStatusBanner` shows the clear
+no-charge message on both the exhibitor and generic plans screens. The profile
+wizard receives the active plan from `ExhibitorGate`, so its category cap
+matches the chosen tier, and its final CTA goes to Add Product rather than back
+to plan selection.
+
+**Why** — Remove the plans ↔ registration ↔ guidelines loop and make trial/paid
+signup a single pass, while keeping Add Product unreachable without a live
+entitlement.
+
+**Verified** — `npx tsc --noEmit` and `npm run build` pass. Manually traced the
+free-trial and paid orders, direct `/dashboard/add-product` without a plan
+(redirects), existing plan + profile (form renders), and failed/cancelled
+payment returns (plans page with banner).
+
+**Follow-ups** — Apply `drizzle/0072_trial_reminders.sql` in deployed
+environments (it could not run locally: both local DB targets are down).
+
+---
+
 ## 2026-12-06 — Day-10 and day-13 free-trial reminders
 
 **Changed** — `lib/services/trial-expiry.ts` now also sweeps two in-trial

@@ -54,6 +54,7 @@ export function CheckoutView({ plan, initialCycle, available = [], demoMode = fa
   const [busy, setBusy] = useState(false);
   const total = planPrice(plan, cycle);
   const canPay = available.length > 0 || demoMode;
+  const plansHref = isExhibitorPlan(plan) ? "/dashboard/plans/exhibitor" : "/dashboard/plans";
 
   async function subscribe() {
     setBusy(true);
@@ -61,7 +62,9 @@ export function CheckoutView({ plan, initialCycle, available = [], demoMode = fa
       const res = await startCheckout(plan, cycle, method === "demo" ? undefined : method);
       if (res.error) { setBusy(false); toast.error(res.error); return; }
       if (res.checkoutUrl) { window.location.href = res.checkoutUrl; return; }
-      router.push("/dashboard/plans/receipt");
+      // Demo mode settles immediately, so there is no verify page to pass
+      // through. Exhibitors continue to profile setup like a real purchase.
+      router.push(isExhibitorPlan(plan) ? "/dashboard/add-product" : "/dashboard/plans/receipt");
     } catch (e) { setBusy(false); toast.error(e instanceof Error ? e.message : "Couldn't start checkout"); }
   }
 
@@ -75,7 +78,7 @@ export function CheckoutView({ plan, initialCycle, available = [], demoMode = fa
         <div className="relative bg-[#1e1e1e] text-white p-6 sm:p-8 overflow-hidden">
           <div className="absolute -right-10 -top-10 w-48 h-48 rounded-full bg-[#ffd716]/15 blur-3xl pointer-events-none" />
           <div className="relative">
-            <Link href="/dashboard/plans" className="inline-flex items-center gap-1.5 text-[13px] text-white/60 hover:text-white transition-colors mb-6"><ArrowLeft size={15} /> Back to plans</Link>
+            <Link href={`${plansHref}?payment=cancelled`} className="inline-flex items-center gap-1.5 text-[13px] text-white/60 hover:text-white transition-colors mb-6"><ArrowLeft size={15} /> Back to plans</Link>
             <div className="flex items-center gap-2 mb-5"><NomarcMark size={22} className="text-[#ffd716]" /><span className="text-[13px] font-bold tracking-tight">Nomarc Projects</span></div>
             <h1 className="text-2xl sm:text-[28px] font-bold leading-tight">Activate your Nomarc {PLAN_LABEL[plan]}</h1>
             <p className="text-[13px] text-white/55 mt-2">Unlock the full toolkit in seconds. Cancel anytime.</p>

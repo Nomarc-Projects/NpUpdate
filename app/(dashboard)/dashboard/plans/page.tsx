@@ -3,7 +3,8 @@ import { activeProvider } from "@/lib/payments";
 import { getPaymentPlans } from "@/lib/services/platform-settings-read";
 import { getMyTrialStatus } from "@/lib/services/trial";
 
-export default async function PlansPage() {
+export default async function PlansPage({ searchParams }: { searchParams: Promise<{ payment?: string }> }) {
+  const { payment } = await searchParams;
   // Professional plans are gated by the super-admin "payment-plans" toggle.
   // When it's off the professional ladder renders disabled, but a user who also
   // holds the exhibitor role still sees (and can buy) their exhibitor plans —
@@ -23,6 +24,7 @@ export default async function PlansPage() {
       professionalEnabled={enabled}
       canStartTrial={!trial.used}
       trial={trial}
+      paymentStatus={payment ?? null}
     />
   );
 }
