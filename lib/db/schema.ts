@@ -1130,6 +1130,10 @@ export const userRole = pgTable(
     /** When the "trial ended, products hidden" email went out. Null until then;
      *  never reset, so the notice is sent at most once per role row. */
     trialEndedEmailSentAt: timestamp("trial_ended_email_sent_at", { withTimezone: true }),
+    /** Day-10 reminder (4 days left) delivered. Same once-only contract. */
+    trialReminder10SentAt: timestamp("trial_reminder_10_sent_at", { withTimezone: true }),
+    /** Day-13 reminder (1 day left) delivered. Same once-only contract. */
+    trialReminder13SentAt: timestamp("trial_reminder_13_sent_at", { withTimezone: true }),
     grantedAt: timestamp("granted_at", { withTimezone: true }).defaultNow().notNull(),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
     grantedBy: text("granted_by"), // admin userId when source = admin_grant

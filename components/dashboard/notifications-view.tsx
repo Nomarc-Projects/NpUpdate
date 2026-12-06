@@ -3,12 +3,13 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Bell, Briefcase, MessageSquare, Star, UserPlus, BadgeCheck, CheckCheck, X, FileText, type LucideIcon } from "lucide-react";
+import { Bell, Briefcase, Clock, MessageSquare, Star, UserPlus, BadgeCheck, CheckCheck, X, FileText, type LucideIcon } from "lucide-react";
 import { markNotificationRead, markAllNotificationsRead, deleteNotification, type NotificationRow } from "@/lib/services/notifications";
 
 const ICONS: Record<string, LucideIcon> = {
   job_invite: UserPlus, application: Briefcase, application_status: Briefcase,
   message: MessageSquare, recommendation: Star, verification: BadgeCheck, quote: FileText,
+  trial_reminder: Clock,
 };
 
 export function NotificationsView({ notifications = [] }: { notifications?: NotificationRow[] }) {
@@ -69,6 +70,9 @@ export function NotificationsView({ notifications = [] }: { notifications?: Noti
                       {n.body && <p className="text-[13px] text-[#6b6b6b] dark:text-white/60 mt-0.5">{n.body}</p>}
                       <p className="text-[11px] text-[#9a9a9a] mt-1">{n.time}{n.href && <span className="text-[#caa400] font-medium"> · View</span>}</p>
                     </button>
+                    {n.type === "trial_reminder" && n.href ? (
+                      <button onClick={() => open(n)} className="flex-shrink-0 self-center rounded-lg bg-[#ffd716] px-3 py-1.5 text-[12.5px] font-semibold text-[#1e1e1e] transition-colors hover:bg-[#f5cc00]">Subscribe now</button>
+                    ) : null}
                     <button onClick={() => remove(n.id)} className="text-[#b3b3b3] hover:text-[#e5484d] opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0"><X size={15} /></button>
                   </div>
                 );

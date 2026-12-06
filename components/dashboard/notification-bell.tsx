@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
-import { Bell, CheckCheck, FileText, X, Briefcase, MessageSquare, Star, UserPlus, BadgeCheck, ChevronLeft, ExternalLink, type LucideIcon } from "lucide-react";
+import { Bell, CheckCheck, Clock, FileText, X, Briefcase, MessageSquare, Star, UserPlus, BadgeCheck, ChevronLeft, ExternalLink, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import {
@@ -23,7 +23,13 @@ const ICONS: Record<string, LucideIcon> = {
   recommendation: Star,
   verification: BadgeCheck,
   quote: FileText,
+  trial_reminder: Clock,
 };
+
+/** Trial reminders open the plans page, so their CTA names the action. */
+function ctaLabel(type: string): string {
+  return type === "trial_reminder" ? "Subscribe now" : "Open";
+}
 
 export function NotificationBell({
   initialCount = 0,
@@ -266,7 +272,7 @@ export function NotificationBell({
                               onClick={() => goToHref(selected.href!)}
                               className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-[#ffd716] px-3 py-1.5 text-[12.5px] font-semibold text-[#1e1e1e] hover:bg-[#f5cc00] transition-colors"
                             >
-                              Open <ExternalLink size={13} />
+                              {ctaLabel(selected.type)} <ExternalLink size={13} />
                             </button>
                           ) : null}
                         </div>
@@ -320,7 +326,7 @@ export function NotificationBell({
                               {!n.read && <span className="h-1.5 w-1.5 flex-shrink-0 rounded-full bg-[#ffd716]" />}
                             </span>
                             {n.body ? <span className="mt-0.5 block text-[12.5px] text-[#6b6b6b] line-clamp-2 dark:text-white/60">{n.body}</span> : null}
-                            <span className="mt-1 block text-[11px] text-[#9a9a9a]">{n.time}{n.href ? <span className="font-medium text-[#caa400]"> · Open</span> : null}</span>
+                            <span className="mt-1 block text-[11px] text-[#9a9a9a]">{n.time}{n.href ? <span className="font-medium text-[#caa400]"> · {ctaLabel(n.type)}</span> : null}</span>
                           </span>
                         </button>
                         <button

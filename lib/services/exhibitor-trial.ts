@@ -11,7 +11,7 @@ import {
   getExhibitorTotalListingCap,
 } from "@/lib/services/exhibitor-plan-rules";
 import { getActiveTrial } from "@/lib/services/trial";
-import { sweepTrialEndedEmails } from "@/lib/services/trial-expiry";
+import { sweepTrialEndedEmails, sweepTrialReminders } from "@/lib/services/trial-expiry";
 
 /**
  * Exhibitor publishing requires an active paid plan OR an active 14-day trial.
@@ -95,7 +95,12 @@ export async function getTrialState(): Promise<TrialState> {
   // "subscribe to continue" prompt and the one-time notice email. Purchasing
   // clears trialEndsAt.
   const [role] = await db
-    .select({ trialEndsAt: userRole.trialEndsAt, trialEndedEmailSentAt: userRole.trialEndedEmailSentAt })
+    .select({
+      trialEndsAt: userRole.trialEndsAt,
+      trialEndedEmailSentAt: userRole.trialEndedEmailSentAt,
+      trialReminder10SentAt: userRole.trialReminder10SentAt,
+      trialReminder13SentAt: userRole.trialReminder13SentAt,
+    })
     .from(userRole)
     .where(and(eq(userRole.userId, uid), eq(userRole.role, "exhibitor"), eq(userRole.status, "active")))
     .limit(1);
@@ -105,6 +110,20 @@ export async function getTrialState(): Promise<TrialState> {
   // notice hasn't been claimed yet.
   if (trialEnded && !role?.trialEndedEmailSentAt) {
     await sweepTrialEndedEmails(uid);
+  }
+
+  // Day-10/day-13 reminders are swept lazily from this read as well as the
+  // mail-drain tick. Only the final four days can have one due, and the
+  // persisted markers stop the query once both have been delivered.
+  const trialDaysLeft = inPlanTrial && trial
+    ? Math.max(0, Math.ceil((trial.endsAt.getTime() - Date.now()) / DAY_MS))
+    : 0;
+  if (
+    inPlanTrial &&
+    trialDaysLeft <= 4 &&
+    (!role?.trialReminder10SentAt || !role?.trialReminder13SentAt)
+  ) {
+    await sweepTrialReminders(uid);
   }
 
   const [pub] = await db
@@ -130,7 +149,7 @@ export async function getTrialState(): Promise<TrialState> {
     trialEnded,
     plan,
     inTrial: inPlanTrial,
-    daysLeft: inPlanTrial ? Math.max(0, Math.ceil((trial!.endsAt.getTime() - Date.now()) / DAY_MS)) : 0,
+    daysLeft: trialDaysLeft,
     publishedCount,
     listingCap,
     canPublish,
