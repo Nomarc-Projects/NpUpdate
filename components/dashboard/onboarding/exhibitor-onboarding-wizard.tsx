@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { ArrowRight, Loader2, Camera, Paperclip } from "lucide-react";
@@ -70,6 +70,13 @@ export function ExhibitorOnboardingWizard({ initialPlan }: { initialPlan?: "sme"
   const [cacFileName, setCacFileName] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
+  const saveButtonLabel = saveStatus === "saved"
+    ? "Saved"
+    : saveStatus === "saving"
+    ? <span className="animate-spin text-[12px]">Saving…</span>
+    : "Save details";
   // The plan was chosen immediately before this step. Fall back to the default
   // SME tier only for legacy callers with no active plan yet.
   const exhibitorPlan: "free" | "sme" | "exhibitor" | "key_player" = initialPlan ?? DEFAULT_EXHIBITOR_PLAN;
@@ -104,13 +111,31 @@ export function ExhibitorOnboardingWizard({ initialPlan }: { initialPlan?: "sme"
     next();
   }
 
+  async function saveDetails() {
+    setSaving(true);
+    setSaveStatus("saving");
+    try {
+      await saveCompany({
+        name, headquarters, about, companySize, companyType, categories,
+        industry: categories.length ? categories[0] : undefined,
+        avatarUrl: logoUrl ?? undefined,
+      });
+      setSaveStatus("saved");
+      toast.success("Details saved.");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Something went wrong. Please try again.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function createProfile() {
     if (logoUploading) { toast.error("Please wait for the logo upload to finish."); return; }
     setPending(true);
     try {
       await saveCompany({
         name, headquarters, about, companySize, companyType, categories,
-        industry: categories[0], // legacy field, mirrors the primary category so existing industry-keyed surfaces keep working
+        industry: categories.length ? categories[0] : undefined,
         avatarUrl: logoUrl ?? undefined,
       });
       // Registration number is a lightweight Tier-2 corporate doc; the CAC
@@ -201,9 +226,14 @@ export function ExhibitorOnboardingWizard({ initialPlan }: { initialPlan?: "sme"
                         </p>
                       </div>
                     </Field>
-                    <button onClick={goToDocuments} className={cn(yellowBtn, "w-full py-3")}>
-                      <ArrowRight size={15} className="transition-transform group-hover:translate-x-0.5" /> Continue
-                    </button>
+                    <div className="flex gap-2">
+                      <button onClick={saveDetails} className={cn(ghostBtn, "w-full py-3")}>
+                        {saveButtonLabel}
+                      </button>
+                      <button onClick={goToDocuments} className={cn(yellowBtn, "w-full py-3")}>
+                        <ArrowRight size={15} className="transition-transform group-hover:translate-x-0.5" /> Continue
+                      </button>
+                    </div>
                   </div>
                 </div>
               )}
@@ -253,11 +283,16 @@ export function ExhibitorOnboardingWizard({ initialPlan }: { initialPlan?: "sme"
                   <p className="mt-4 flex items-start gap-2 text-[12px] leading-relaxed text-[#9a9a9a]">
                     <span aria-hidden>🔒</span> Your documents are encrypted, securely stored, and only used for verification purposes. They will never be displayed publicly on your profile.
                   </p>
-                  <div className="mt-5 flex items-center gap-2.5">
+                  <div className="flex gap-2.5">
                     <button onClick={prev} className={cn(ghostBtn, "flex-1")}>Back</button>
-                    <button onClick={createProfile} disabled={pending || logoUploading} className={cn(yellowBtn, "flex-1")}>
-                      {pending || logoUploading ? <Loader2 size={15} className="animate-spin" /> : <ArrowRight size={15} />} Create Profile
-                    </button>
+                    <div>
+                      <button onClick={saveDetails} className={cn(ghostBtn, "flex-1")}>
+                        {saveButtonLabel}
+                      </button>
+                      <button onClick={createProfile} disabled={pending || logoUploading} className={cn(yellowBtn, "flex-1")}>
+                        {pending || logoUploading ? <Loader2 size={15} className="animate-spin" /> : <ArrowRight size={15} />} Create Profile
+                      </button>
+                    </div>
                   </div>
                 </div>
               )}
