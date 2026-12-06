@@ -1,6 +1,7 @@
 "use server";
 
 import { and, eq, sql } from "drizzle-orm";
+import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db/client";
 import { userRole } from "@/lib/db/schema";
 import { requireUserId } from "@/lib/server-user";
@@ -143,16 +144,11 @@ export async function startTrial(plan: Plan): Promise<{ trialEndsAt: Date } | { 
     return { error: "Invalid role for trial" };
   }
 
-  // Check if user holds this role
-  const held = await db
-    .select({ role: userRole.role })
-    .from(userRole)
-    .where(and(eq(userRole.userId, uid), eq(userRole.role, role), eq(userRole.status, "active")))
-    .limit(1);
-
-  if (held.length === 0) {
-    return { error: `You need to be a ${role} to trial this plan. Complete the ${role} setup first.` };
-  }
+  // A trial does not require the role (or company profile) to exist yet. The
+  // Showcase Product flow chooses a plan before company setup, so the trial row
+  // itself is what grants the exhibitor role; the profile is collected next.
+  // Previously this rejected every first-time buyer and sent them back to the
+  // profile step, creating the plans ↔ registration loop.
 
   const usage = await resolveTrialUsage(uid);
   if (usage.used) {
@@ -188,6 +184,11 @@ export async function startTrial(plan: Plan): Promise<{ trialEndsAt: Date } | { 
       },
     });
 
+  // The next request should see the new role/trial immediately (the plans
+  // screen navigates straight to company profile setup).
+  revalidatePath("/dashboard/add-product");
+  revalidatePath("/dashboard/plans");
+  revalidatePath("/dashboard/plans/exhibitor");
   return { trialEndsAt };
 }
 

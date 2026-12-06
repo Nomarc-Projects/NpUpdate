@@ -46,8 +46,12 @@ const PRODUCT_CATEGORIES = [
  * Guidelines acceptance is NOT part of this wizard. The Showcase Product flow
  * owns that single acceptance screen, and ExhibitorGate sends users who have
  * not accepted the current version there before onboarding.
+ *
+ * `initialPlan` is the trial/paid plan already chosen on the plans screen,
+ * supplied by ExhibitorGate so the category cap here matches the entitlement
+ * the buyer actually has even before the company row exists.
  */
-export function ExhibitorOnboardingWizard() {
+export function ExhibitorOnboardingWizard({ initialPlan }: { initialPlan?: "sme" | "exhibitor" | "key_player" }) {
   const router = useRouter();
   const { step, next, prev } = useMultiStep(3);
 
@@ -66,9 +70,9 @@ export function ExhibitorOnboardingWizard() {
   const [cacFileName, setCacFileName] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
-  // During onboarding the user isn't yet an exhibitor; they get the default SME plan (1 category)
-  // after saveCompany grants the role. Upgrading later increases the cap.
-  const exhibitorPlan: "free" | "sme" | "exhibitor" | "key_player" = DEFAULT_EXHIBITOR_PLAN;
+  // The plan was chosen immediately before this step. Fall back to the default
+  // SME tier only for legacy callers with no active plan yet.
+  const exhibitorPlan: "free" | "sme" | "exhibitor" | "key_player" = initialPlan ?? DEFAULT_EXHIBITOR_PLAN;
   const categoryCap = EXHIBITOR_CATEGORY_CAP[exhibitorPlan];
   const logoInput = useRef<HTMLInputElement>(null);
   const cacInput = useRef<HTMLInputElement>(null);
@@ -285,14 +289,14 @@ export function ExhibitorOnboardingWizard() {
                     <p className="mt-1.5 text-[13px] leading-relaxed text-[#6b6b6b] dark:text-white/60">Your company profile has been successfully created and your baseline details are saved. To ensure quality for our community, your public visibility will be limited until your business is fully verified.</p>
                     <p className="mt-4 text-[13px] font-semibold text-[#1e1e1e] dark:text-white">What&apos;s Next:</p>
                     <ul className="mt-2 space-y-2.5 text-[13px] leading-relaxed text-[#6b6b6b] dark:text-white/60">
-                      <li className="flex gap-2"><span className="mt-1.5 h-1 w-1 flex-shrink-0 rounded-full bg-[#9a9a9a]" /><span><span className="font-semibold text-[#1e1e1e] dark:text-white">Choose a plan:</span> Pick a monthly, bi-annual or annual exhibitor plan to activate your digital showroom and unlock product uploads.</span></li>
-                      <li className="flex gap-2"><span className="mt-1.5 h-1 w-1 flex-shrink-0 rounded-full bg-[#9a9a9a]" /><span><span className="font-semibold text-[#1e1e1e] dark:text-white">Upload your products:</span> Once your plan is active, add your full catalog, technical sheets, and premium visibility.</span></li>
+                      <li className="flex gap-2"><span className="mt-1.5 h-1 w-1 flex-shrink-0 rounded-full bg-[#9a9a9a]" /><span><span className="font-semibold text-[#1e1e1e] dark:text-white">Add your first product:</span> {initialPlan ? "Your plan is already active, so your digital showroom can start taking shape right away." : "Choose a plan to activate your showroom, then add your catalogue."}</span></li>
+                      <li className="flex gap-2"><span className="mt-1.5 h-1 w-1 flex-shrink-0 rounded-full bg-[#9a9a9a]" /><span><span className="font-semibold text-[#1e1e1e] dark:text-white">Build out your catalogue:</span> Add technical sheets, imagery and premium visibility whenever you&apos;re ready.</span></li>
                     </ul>
                   </div>
 
                   <div className="mt-5 flex flex-col gap-2.5 sm:flex-row">
-                    <button onClick={() => { router.push("/dashboard/plans/exhibitor"); router.refresh(); }} className={cn(yellowBtn, "w-full sm:flex-1")}>
-                      <ArrowRight size={15} className="transition-transform group-hover:translate-x-0.5" /> Choose a Plan
+                    <button onClick={() => router.push("/dashboard/add-product")} className={cn(yellowBtn, "w-full sm:flex-1")}>
+                      <ArrowRight size={15} className="transition-transform group-hover:translate-x-0.5" /> Add your first product
                     </button>
                     <button onClick={() => { router.push("/dashboard"); router.refresh(); }} className={cn(ghostBtn, "w-full sm:flex-1")}>
                       Go to My Dashboard

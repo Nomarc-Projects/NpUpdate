@@ -12,8 +12,7 @@ import {
 import { startCheckout } from "@/lib/services/billing";
 import { startTrial } from "@/lib/services/trial";
 import { toast } from "sonner";
-import { useViewer } from "@/lib/use-viewer";
-import { can } from "@/lib/entitlements";
+import { PaymentStatusBanner } from "@/components/dashboard/payment-status-banner";
 
 const CYCLES: { key: BillingCycle; label: string }[] = [
   { key: "monthly", label: "Monthly" },
@@ -52,11 +51,10 @@ export default function ExhibitorPlansPage({ canStartTrial }: { canStartTrial: b
   const router = useRouter();
   const searchParams = useSearchParams();
   const { theme, resolvedTheme, setTheme } = useTheme();
-  const viewer = useViewer();
   const [cycle, setCycle] = useState<BillingCycle>("monthly");
   const [mounted, setMounted] = useState(false);
   const [busy, setBusy] = useState<ExhibitorPlan | null>(null);
-  const isExhibitor = can(viewer, "exhibitorDashboard");
+  const paymentStatus = searchParams.get("payment");
 
   useEffect(() => {
     setMounted(true);
@@ -74,26 +72,18 @@ export default function ExhibitorPlansPage({ canStartTrial }: { canStartTrial: b
   const isDark = resolvedTheme === "dark";
 
   async function startTrialForPlan(plan: ExhibitorPlan) {
-    if (!isExhibitor) {
-      toast.error("Complete your exhibitor registration to start a 14-day trial.");
-      router.push("/dashboard/my-products");
-      return;
-    }
     setBusy(plan);
     try {
       const res = await startTrial(plan);
       if ("error" in res) {
-        if (res.error.includes("Complete the exhibitor setup")) {
-          toast.error("Complete your exhibitor registration to start a 14-day trial.");
-          router.push("/dashboard/my-products");
-        } else {
-          toast.error(res.error);
-        }
+        toast.error(res.error);
         setBusy(null);
         return;
       }
       toast.success(`14-day trial started! Enjoy ${PLAN_LABEL[plan]} features until ${new Date(res.trialEndsAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}.`);
-      setTimeout(() => window.location.reload(), 1200);
+      // Straight to company profile setup (or the product form if it already
+      // exists) — never back to plans or a "come back later" screen.
+      router.push("/dashboard/add-product");
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Couldn't start trial");
       setBusy(null);
@@ -113,6 +103,8 @@ export default function ExhibitorPlansPage({ canStartTrial }: { canStartTrial: b
             Pick a plan to start selling
           </p>
         </div>
+
+        <PaymentStatusBanner status={paymentStatus} />
 
         <div className="flex justify-center mb-8">
           <div className={`flex w-full max-w-md sm:inline-flex sm:w-auto bg-white border border-neutral-200 rounded-full p-1 shadow-xs ${isDark ? "bg-[#1e1e1e] border-neutral-800" : ""}`}>
@@ -225,11 +217,6 @@ export default function ExhibitorPlansPage({ canStartTrial }: { canStartTrial: b
                       <button
                         disabled={busy === plan}
                         onClick={async () => {
-                          if (!isExhibitor) {
-                            toast.error("Complete your exhibitor registration before subscribing.");
-                            router.push("/dashboard/my-products");
-                            return;
-                          }
                           setBusy(plan);
                           try {
                             const res = await startCheckout(plan, cycle);
@@ -241,7 +228,7 @@ export default function ExhibitorPlansPage({ canStartTrial }: { canStartTrial: b
                               window.location.href = res.checkoutUrl;
                               return;
                             } else if (res.demo) {
-                              router.push("/dashboard/plans/receipt");
+                              router.push("/dashboard/add-product");
                               return;
                             }
                           } catch (e) {

@@ -244,7 +244,10 @@ export async function verifyAndApply(reference: string): Promise<{ status: "succ
   const [tx] = await db.select().from(paymentTransaction).where(and(eq(paymentTransaction.reference, reference), eq(paymentTransaction.userId, uid))).limit(1);
   if (!tx) throw new Error("Transaction not found");
   const status = await settle(reference);
-  return { status, plan: status === "success" ? tx.plan : undefined };
+  // Always return the plan, including failures: the callback page needs it to
+  // choose which plans screen (exhibitor vs professional) to return the buyer
+  // to with a clear "payment didn't complete" message.
+  return { status, plan: tx.plan };
 }
 
 export type TxRow = { id: string; reference: string; plan: string; planLabel: string; cycle: string; amount: number; provider: string; status: string; date: string };

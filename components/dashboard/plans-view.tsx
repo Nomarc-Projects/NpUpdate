@@ -5,10 +5,11 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Check, Sparkles, Crown, Star, Lock, Clock } from "lucide-react";
 import { useViewer } from "@/lib/use-viewer";
-import { planPrice, cycleSaving, PLAN_LABEL, naira, type Plan, type BillingCycle, type StackableRole } from "@/lib/entitlements";
+import { planPrice, cycleSaving, isExhibitorPlan, PLAN_LABEL, naira, type Plan, type BillingCycle, type StackableRole } from "@/lib/entitlements";
 import { exhibitorPlanFeatures } from "@/lib/services/exhibitor-plan-rules";
 import { cancelPlan } from "@/lib/services/plans";
 import { startTrial } from "@/lib/services/trial";
+import { PaymentStatusBanner } from "@/components/dashboard/payment-status-banner";
 
 const CYCLES: { key: BillingCycle; label: string }[] = [
   { key: "monthly", label: "Monthly" },
@@ -45,12 +46,13 @@ type Ladder = {
   note?: string;
 };
 
-export function PlansView({ demoMode = false, unavailable = false, professionalEnabled = true, canStartTrial = false, trial = null }: {
+export function PlansView({ demoMode = false, unavailable = false, professionalEnabled = true, canStartTrial = false, trial = null, paymentStatus = null }: {
   demoMode?: boolean;
   unavailable?: boolean;
   professionalEnabled?: boolean;
   canStartTrial?: boolean;
   trial?: { inTrial: boolean; plan: Plan | null; role: StackableRole | null; daysLeft: number } | null;
+  paymentStatus?: string | null;
 }) {
   const viewer = useViewer();
   const router = useRouter();
@@ -124,6 +126,9 @@ export function PlansView({ demoMode = false, unavailable = false, professionalE
         return;
       }
       toast.success(`14-day trial started! Enjoy ${PLAN_LABEL[plan]} features until ${new Date(res.trialEndsAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}.`);
+      // Exhibitor trials continue straight to profile setup / products. The
+      // professional ladder still needs the refreshed plan view.
+      if (isExhibitorPlan(plan)) { router.push("/dashboard/add-product"); return; }
       setTimeout(() => window.location.reload(), 1200);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Couldn't start trial");
@@ -141,6 +146,10 @@ export function PlansView({ demoMode = false, unavailable = false, professionalE
         {ladders.length > 1 ? "Manage the plans on your account." : ladders[0]?.blurb}{" "}
         You&apos;re on {summary}.
       </p>
+
+      <div className="mt-6">
+        <PaymentStatusBanner status={paymentStatus} />
+      </div>
 
       <div className="mt-6 inline-flex items-center rounded-full bg-[#f0f0f0] dark:bg-white/5 p-1">
         {CYCLES.map((c) => {
