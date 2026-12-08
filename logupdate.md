@@ -18,6 +18,52 @@ Format:
 
 ---
 
+## 2026-12-08 — Plans page no longer 500s on a stale schema; onboarding resume
+
+**Changed** — `/dashboard/plans` and `/dashboard/plans/exhibitor` were crashing
+into the dashboard error boundary ("Something went wrong") because
+`getMyTrialStatus()` selects `user_role.trial_used_at` (migration 0070) and that
+migration had not been applied in the deployed database. The unguarded query
+threw `42703 column "trial_used_at" does not exist`; login and most other pages
+kept working because they never read that column.
+
+Added `lib/db/ensure-columns.ts`: a cached, process-wide `ensureRecentColumns()`
+that applies the additive `ADD COLUMN IF NOT EXISTS` statements for
+`trial_used_at`, the trial-email/reminder markers (0071/0072) and
+`company.onboarding_step` (0073) on first use, with a five-minute backoff if the
+database rejects DDL. `resolveTrialUsage()`, `startTrial()`, `getTrialState()`
+and `saveCompany()` call it. As defence in depth, `getMyTrialStatus()` /
+`getMyExhibitorTrialEligibility()` and the reminder-marker select now fall back
+to the older trial stamps instead of throwing, so a future migration lag can
+never take the plans page down again.
+
+Resume-at-saved-step is now wired end to end: `add-product/page.tsx` reads
+`company.onboarding_step` through `getOnboardingStep()` (raw SQL, because the
+column is deliberately not in the Drizzle table), passes `initialStep` and the
+saved company fields to `ExhibitorGate`/`ExhibitorOnboardingWizard`, and the
+wizard initialises there with the fields prefilled. `useMultiStep()` accepts an
+initial step instead of calling `setStep()` during render (which used to force
+the wizard back to the saved step and break Back). Save details / Continue /
+Create Profile persist `step-1` / `step-2` / `step-3`, and a saved `step-3`
+sends the user straight to the product form. The `0073_onboarding_step.sql`
+migration was also malformed — its `ALTER TABLE` was appended to a `--` comment
+line, so it silently created nothing; fixed.
+
+**Why** — A deploy can reach production before the manual `drizzle/*.sql` run
+(the runtime image does not include the `drizzle/` directory), and a missing
+column must degrade gracefully rather than show a generic crash page. Resume
+must also actually persist and restore the step, not just compute it.
+
+**Verified** — Reproduced the original failure against a database without
+0070 (`column "trial_used_at" does not exist`), then applied 0070–0073 and
+confirmed the trial select succeeds and the columns exist. `npx tsc --noEmit`
+and `npm run build` pass.
+
+**Follow-ups** — Apply `drizzle/0070`–`0073` in deployed environments; the
+lazy DDL is a safety net, not a replacement for the migration ledger.
+
+---
+
 ## 2026-12-06 — One straight exhibitor onboarding flow
 
 **Changed** — The Showcase Product funnel now runs in the order a buyer needs:

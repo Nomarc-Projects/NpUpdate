@@ -2,6 +2,7 @@
 
 import { and, count, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
+import { ensureRecentColumns } from "@/lib/db/ensure-columns";
 import { company, product, userRole } from "@/lib/db/schema";
 import { requireUserId } from "@/lib/server-user";
 import { asExhibitorPlan, getNextPlan, PLAN_LABEL, type ExhibitorPlan } from "@/lib/entitlements";
@@ -75,6 +76,10 @@ export async function resolveExhibitorPlan(uid: string): Promise<ExhibitorPlan> 
 export async function getTrialState(): Promise<TrialState> {
   const uid = await requireUserId();
 
+  // The reminder markers (0071/0072) are selected below. Make sure they exist
+  // on a database that deployed before those migrations were applied.
+  await ensureRecentColumns();
+
   const [co] = await db
     .select({ id: company.id })
     .from(company)
@@ -94,7 +99,9 @@ export async function getTrialState(): Promise<TrialState> {
   // A trial that ran out without a paid plan taking over — drives the
   // "subscribe to continue" prompt and the one-time notice email. Purchasing
   // clears trialEndsAt.
-  const [role] = await db
+  // If the reminder columns are somehow still absent (DDL rejected), treat the
+  // row as having no trial stamps rather than failing the whole page.
+  const roleRows = await db
     .select({
       trialEndsAt: userRole.trialEndsAt,
       trialEndedEmailSentAt: userRole.trialEndedEmailSentAt,
@@ -103,7 +110,9 @@ export async function getTrialState(): Promise<TrialState> {
     })
     .from(userRole)
     .where(and(eq(userRole.userId, uid), eq(userRole.role, "exhibitor"), eq(userRole.status, "active")))
-    .limit(1);
+    .limit(1)
+    .catch(() => []);
+  const role = roleRows[0];
   const trialEnded = !inPlanTrial && !!role?.trialEndsAt && role.trialEndsAt.getTime() <= Date.now();
 
   // Only pay for the sweep query when this account is newly lapsed and the

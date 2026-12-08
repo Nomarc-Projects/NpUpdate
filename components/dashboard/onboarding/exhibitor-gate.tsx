@@ -15,10 +15,40 @@ import { ExhibitorOnboardingWizard } from "./exhibitor-onboarding-wizard";
  * read here so the wizard's category cap matches the trial or paid tier the
  * user picked before profile setup. `title`/`description` are retained for
  * backwards-compatibility with existing callers.
+ *
+ * `initialStep` allows resuming the onboarding wizard at a specific step
+ * (1=business identity, 2=documents, 3=complete). When provided, the wizard
+ * starts at that step with the user's previously saved details.
+ * `initialPlan` is the plan the user chose, for category cap purposes.
  */
-export async function ExhibitorGate(_props?: { title?: string; description?: string }) {
+export type InitialCompany = {
+  name?: string;
+  headquarters?: string;
+  about?: string;
+  companySize?: string;
+  companyType?: string;
+  categories?: string[];
+  registrationNumber?: string;
+  avatarUrl?: string;
+};
+
+export async function ExhibitorGate(_props?: {
+  title?: string;
+  description?: string;
+  initialStep?: number;
+  initialPlan?: "sme" | "exhibitor" | "key_player";
+  initialCompany?: InitialCompany;
+}) {
   const accepted = await hasAcceptedExhibitorGuidelines();
   if (!accepted) redirect("/dashboard/add-product");
   const plan = await getExhibitorPlanForCurrentUser().catch(() => "free" as const);
-  return <ExhibitorOnboardingWizard initialPlan={plan === "free" ? undefined : plan} />;
+  const initialStep = _props?.initialStep ?? 1;
+  const initialPlan = _props?.initialPlan ?? (plan === "free" ? undefined : plan);
+  return (
+    <ExhibitorOnboardingWizard
+      initialPlan={initialPlan}
+      initialStep={initialStep}
+      initialCompany={_props?.initialCompany}
+    />
+  );
 }
