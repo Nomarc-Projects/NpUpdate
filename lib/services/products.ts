@@ -114,7 +114,7 @@ function values(companyId: string, input: ProductInput) {
   return {
     companyId,
     name: input.name.trim(),
-    slug: input.slug?.trim() || slugify(input.name),
+    slug: input.slug?.trim() || slugify(input.name) || null,
     sku: input.sku?.trim() || null,
     category: input.category || null,
     type: input.type || null,
@@ -237,14 +237,16 @@ async function updateProductRow(
 
 export async function createProduct(input: ProductInput, draft = false): Promise<string> {
   const uid = await requireUserId();
-  if (!input.name?.trim()) throw new Error("Product name is required");
-  assertDelivery(input);
   const companyId = await ensureCompany(uid);
   const status = draft ? "draft" : input.status ?? "active";
   // Drafts are always free — the plan caps what's PUBLISHED, so an exhibitor
   // can keep preparing listings and publish them once they subscribe. Enforced
   // here rather than only in the UI: the action is callable directly.
   if (status !== "draft") {
+    // Publish-quality checks only. A half-finished draft keeps everything typed
+    // so far, including rows with no name, delivery option or category yet.
+    if (!input.name?.trim()) throw new Error("Product name is required");
+    assertDelivery(input);
     // Total listing cap + active paid plan.
     await assertCanPublish();
     // Must be one of the plan's registered shops.
@@ -263,7 +265,6 @@ export type UpdateProductResult = { success: true } | { success: false; error: s
 export async function updateProduct(id: string, input: ProductInput): Promise<UpdateProductResult> {
   try {
     const uid = await requireUserId();
-    assertDelivery(input);
     const companyId = await ensureCompany(uid);
     const [existing] = await db
       .select({ status: product.status, category: product.category })
@@ -276,6 +277,13 @@ export async function updateProduct(id: string, input: ProductInput): Promise<Up
     const nextCategory = input.category?.trim() || null;
     const activating = nextStatus === "active" && existing.status !== "active";
     const categoryChanged = nextCategory !== (existing.category ?? null);
+
+    // A draft save stores the partial form as-is. Only publishing runs the
+    // required-field checks, so a half-filled draft can always be resumed.
+    if (nextStatus === "active") {
+      if (!input.name?.trim()) return { success: false, error: "Product name is required" };
+      assertDelivery(input);
+    }
 
     // Made-to-order listings must always carry a lead time; editing a legacy row
     // with no lead time will therefore be blocked until the exhibitor adds one.

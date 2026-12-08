@@ -7,7 +7,12 @@ import { can, PLAN_LABEL } from "@/lib/entitlements";
 
 export const metadata = { title: "Products" };
 
-export default async function MyProductsPage() {
+export default async function MyProductsPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+  const { tab } = await searchParams;
+  const initialTab = tab === "draft" || tab === "drafts" ? "draft"
+    : tab === "active" || tab === "catalog" ? "active"
+    : tab === "archived" ? "archived"
+    : "all";
   const viewer = await getViewer();
   if (!can(viewer, "exhibitorDashboard")) {
     return (
@@ -26,6 +31,7 @@ export default async function MyProductsPage() {
     <ProductsManager
       products={products}
       limits={limits}
+      initialTab={initialTab}
       trialEnded={trial?.trialEnded ?? false}
       inTrial={trial?.inTrial ?? false}
       trial={trial?.inTrial ? { daysLeft: trial.daysLeft, planLabel: PLAN_LABEL[trial.plan] } : null}

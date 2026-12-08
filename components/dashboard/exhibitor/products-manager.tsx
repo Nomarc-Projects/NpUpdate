@@ -97,7 +97,7 @@ function ProductCardGrid({ p, selected, onToggle }: { p: MyProduct; selected: bo
       <div className="relative aspect-square bg-[#f8f8f8] dark:bg-white/5 overflow-hidden">
         <Link href={`/dashboard/my-products/${p.id}`}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          {imgs[imgIdx] ? <img src={imgs[imgIdx]} alt={p.name} className="w-full h-full object-cover group-hover:scale-[1.04] transition-transform duration-500" /> : <div className="w-full h-full flex items-center justify-center text-[#d4d4d4] dark:text-white/20"><Package size={36} /></div>}
+          {imgs[imgIdx] ? <img src={imgs[imgIdx]} alt={displayName(p)} className="w-full h-full object-cover group-hover:scale-[1.04] transition-transform duration-500" /> : <div className="w-full h-full flex items-center justify-center text-[#d4d4d4] dark:text-white/20"><Package size={36} /></div>}
         </Link>
         {/* Status badge */}
         <span className="absolute top-3 left-10"><span className={cn("text-[10px] font-semibold px-2.5 py-1 rounded-full capitalize shadow-sm", STATUS_PILL[p.status])}>{p.status}</span></span>
@@ -121,7 +121,7 @@ function ProductCardGrid({ p, selected, onToggle }: { p: MyProduct; selected: bo
       {/* Content */}
       <div className="p-4 flex flex-col flex-1">
         <Link href={`/dashboard/my-products/${p.id}`}>
-          <h3 className="text-[13.5px] font-bold text-[#1e1e1e] dark:text-white leading-snug line-clamp-2 group-hover:text-[#caa400] dark:group-hover:text-[#ffd716] transition-colors">{p.name}</h3>
+          <h3 className="text-[13.5px] font-bold text-[#1e1e1e] dark:text-white leading-snug line-clamp-2 group-hover:text-[#caa400] dark:group-hover:text-[#ffd716] transition-colors">{displayName(p)}</h3>
         </Link>
         <p className="text-[11px] text-[#b0b0b0] dark:text-white/40 mt-1">SKU {p.sku ?? "—"}</p>
 
@@ -157,10 +157,10 @@ function ProductRow({ p, selected, onToggle }: { p: MyProduct; selected: boolean
       <Link href={`/dashboard/my-products/${p.id}`} className="flex items-center gap-4 flex-1 min-w-0">
         <div className="w-11 h-11 rounded-lg bg-[#f5f5f5] dark:bg-white/5 overflow-hidden flex-shrink-0">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          {p.images[0] ? <img src={p.images[0]} alt={p.name} className="w-full h-full object-cover" /> : <div className="w-full h-full flex items-center justify-center text-[#c9c9c9]"><Package size={18} /></div>}
+          {p.images[0] ? <img src={p.images[0]} alt={displayName(p)} className="w-full h-full object-cover" /> : <div className="w-full h-full flex items-center justify-center text-[#c9c9c9]"><Package size={18} /></div>}
         </div>
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold text-[#1e1e1e] dark:text-white truncate group-hover:text-[#caa400] transition-colors">{p.name}</p>
+          <p className="text-sm font-semibold text-[#1e1e1e] dark:text-white truncate group-hover:text-[#caa400] transition-colors">{displayName(p)}</p>
           <p className="text-[12px] text-[#9a9a9a]">SKU {p.sku ?? "—"} · {p.category}</p>
         </div>
         <div className="hidden md:block w-40"><StockBar level={p.stockLevel} stock={p.stock} unit={p.unit} /></div>
@@ -175,7 +175,9 @@ function ProductRow({ p, selected, onToggle }: { p: MyProduct; selected: boolean
 
 // export helpers
 const COLS = ["Name", "SKU", "Category", "Status", "Retail", "Wholesale", "Stock", "Unit"];
-const rowOf = (p: MyProduct) => [p.name, p.sku ?? "", p.category ?? "", p.status, p.retailMin ?? "", p.wholesaleMin ?? "", p.stock, p.unit ?? ""];
+const rowOf = (p: MyProduct) => [displayName(p), p.sku ?? "", p.category ?? "", p.status, p.retailMin ?? "", p.wholesaleMin ?? "", p.stock, p.unit ?? ""];
+/** Drafts are saved before the name is typed, so show a readable placeholder. */
+const displayName = (p: MyProduct) => p.name?.trim() || "Untitled draft";
 function dl(name: string, type: string, content: string) {
   const url = URL.createObjectURL(new Blob([content], { type })); const a = document.createElement("a"); a.href = url; a.download = name; a.click(); URL.revokeObjectURL(url);
 }
@@ -189,9 +191,11 @@ function toXls(rows: MyProduct[]) {
   return `<html xmlns:o="urn:schemas-microsoft-com:office:office"><head><meta charset="utf-8"></head><body><table border="1">${body}</table></body></html>`;
 }
 
-export function ProductsManager({ products, limits = null, trialEnded = false, inTrial = false, trial = null }: {
+export function ProductsManager({ products, limits = null, initialTab = "all", trialEnded = false, inTrial = false, trial = null }: {
   products: MyProduct[];
   limits?: ExhibitorLimitSummary | null;
+  /** Open on a specific shelf, e.g. the Draft tab after "Save as draft". */
+  initialTab?: ProductStatus | "all";
   /** The trial lapsed unpaid — the catalogue is hidden from buyers until they subscribe. */
   trialEnded?: boolean;
   /** An active 14-day trial hides the plan picker shortcut (they convert from the trial banner). */
@@ -201,7 +205,7 @@ export function ProductsManager({ products, limits = null, trialEnded = false, i
 }) {
   const router = useRouter();
   const [list, setList] = useState(products);
-  const [tab, setTab] = useState<ProductStatus | "all">("all");
+  const [tab, setTab] = useState<ProductStatus | "all">(initialTab);
   const [view, setView] = useState<"grid" | "list">("grid");
   const [cols, setCols] = useState(4);
   const [q, setQ] = useState("");
