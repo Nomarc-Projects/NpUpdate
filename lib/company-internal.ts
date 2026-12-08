@@ -1,5 +1,5 @@
 import "server-only";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { company } from "@/lib/db/schema";
 
@@ -18,6 +18,25 @@ import { company } from "@/lib/db/schema";
 export async function getOwnCompany(uid: string) {
   const [c] = await db.select().from(company).where(eq(company.ownerUserId, uid)).limit(1);
   return c;
+}
+
+/**
+ * The onboarding step the exhibitor stopped at ("step-1" | "step-2" |
+ * "step-3"), or null if they never saved one. Read with raw SQL because the
+ * column is deliberately absent from the Drizzle table: selecting it through
+ * the schema would break every company read on an environment that hasn't run
+ * `0073_onboarding_step.sql` yet.
+ */
+export async function getOnboardingStep(uid: string): Promise<string | null> {
+  try {
+    const res = await db.execute(
+      sql`SELECT onboarding_step FROM company WHERE owner_user_id = ${uid} LIMIT 1`,
+    );
+    const row = (res.rows as { onboarding_step?: string | null }[])[0];
+    return row?.onboarding_step ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /** Ensure the owner has a company row; returns its id. */

@@ -5,7 +5,7 @@ import { getViewer } from "@/lib/viewer-server";
 import { getExhibitorLimitSummary, getTrialState, resolveExhibitorPlan } from "@/lib/services/exhibitor-trial";
 import { getMyCompany } from "@/lib/services/company";
 import { getMyExhibitorGuidelineAcceptanceStatus } from "@/lib/services/exhibitor-onboarding";
-import { getOwnCompany } from "@/lib/company-internal";
+import { getOnboardingStep, getOwnCompany } from "@/lib/company-internal";
 import { requireUserId } from "@/lib/server-user";
 import { ExhibitorGate } from "@/components/dashboard/onboarding/exhibitor-gate";
 import { PLAN_LABEL } from "@/lib/entitlements";
@@ -28,6 +28,8 @@ export const metadata = { title: "Showcase Product" };
  *   plan and a profile land straight on the product form.
  * - A lapsed/absent plan redirects to plan selection; `createProduct` enforces
  *   the same entitlement independently because the URL is typeable.
+ * - On return from a partial save, the user resumes at the saved step
+ *   with their details filled in (see onboarding_step in the company row).
  */
 export default async function AddProductPage() {
   const viewer = await getViewer();
@@ -48,28 +50,59 @@ export default async function AddProductPage() {
   const plan = await resolveExhibitorPlan(uid);
   if (plan === "free") redirect("/dashboard/plans/exhibitor");
 
-  // Company profile is the one exhibitor-registration step. No company row yet
-  // means setup is still pending, regardless of whether the role row exists.
+  // Company profile check. If a company row exists, check if the user has
+  // partially completed onboarding. If so, resume at the saved step with
+  // their details filled in. If onboarding is complete, go straight to
+  // the product form.
   const companyRow = await getOwnCompany(uid);
   if (!companyRow) return <ExhibitorGate />;
 
-  // Defensive: a plan can lapse between the read above and this point (or a
-  // stale trial stamp can race a payment). The form must never render without
-  // a live entitlement.
-  const trial = await getTrialState().catch(() => null);
-  if (!trial?.hasActivePlan) redirect("/dashboard/plans/exhibitor");
+  // Read the saved onboarding step (raw SQL — the column is not in the
+  // Drizzle table so an un-migrated environment can't break company reads).
+  const savedStep = await getOnboardingStep(uid);
 
-  const [company, limits] = await Promise.all([
-    getMyCompany().catch(() => null),
-    getExhibitorLimitSummary().catch(() => null),
-  ]);
-  const allowedCategories = company?.data?.categories ?? [];
+  // If onboarding is marked complete (step-3), go straight to the product form
+  if (savedStep === "step-3") {
+    // Defensive: a plan can lapse between reads. Re-check trial state.
+    const trial = await getTrialState().catch(() => null);
+    if (!trial?.hasActivePlan) redirect("/dashboard/plans/exhibitor");
+
+    const [company, limits] = await Promise.all([
+      getMyCompany().catch(() => null),
+      getExhibitorLimitSummary().catch(() => null),
+    ]);
+    const allowedCategories = company?.data?.categories ?? [];
+
+    return (
+      <AddProductForm
+        allowedCategories={allowedCategories}
+        limits={limits}
+        trial={trial?.inTrial ? { daysLeft: trial.daysLeft, planLabel: PLAN_LABEL[trial.plan] } : null}
+      />
+    );
+  }
+
+  // Resume at the saved step with the details already stored on the company
+  // row. "step-1" = business identity, "step-2" = documents; "step-3" is
+  // handled above (finished → product form).
+  const parsedStep = savedStep ? Number(savedStep.split("-")[1]) : 1;
+  const step = Number.isFinite(parsedStep) ? Math.min(Math.max(parsedStep, 1), 2) : 1;
+  const initialPlan = plan === "sme" || plan === "exhibitor" || plan === "key_player" ? plan : undefined;
 
   return (
-    <AddProductForm
-      allowedCategories={allowedCategories}
-      limits={limits}
-      trial={trial?.inTrial ? { daysLeft: trial.daysLeft, planLabel: PLAN_LABEL[trial.plan] } : null}
+    <ExhibitorGate
+      initialStep={step}
+      initialPlan={initialPlan}
+      initialCompany={{
+        name: companyRow.name ?? "",
+        headquarters: companyRow.headquarters ?? "",
+        about: companyRow.about ?? "",
+        companySize: companyRow.companySize ?? "",
+        companyType: companyRow.companyType ?? "",
+        categories: companyRow.categories ?? [],
+        registrationNumber: companyRow.registrationNumber ?? "",
+        avatarUrl: companyRow.avatarUrl ?? "",
+      }}
     />
   );
 }

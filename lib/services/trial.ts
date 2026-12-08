@@ -3,6 +3,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db/client";
+import { ensureRecentColumns, isUndefinedColumn } from "@/lib/db/ensure-columns";
 import { userRole } from "@/lib/db/schema";
 import { requireUserId } from "@/lib/server-user";
 import { isStackableRole, type StackableRole } from "@/lib/roles-internal";
@@ -34,17 +35,46 @@ type TrialUsage = {
  * can't offer another after the exhibitor ladder used it (or vice versa).
  * Revoked rows still count — a deleted profile doesn't restore the trial.
  */
+type TrialRow = {
+  role: string;
+  status: string;
+  trialEndsAt: Date | null;
+  trialPlan: string | null;
+  trialUsedAt: Date | null;
+};
+
 async function resolveTrialUsage(uid: string): Promise<TrialUsage> {
-  const rows = await db
-    .select({
-      role: userRole.role,
-      status: userRole.status,
-      trialEndsAt: userRole.trialEndsAt,
-      trialPlan: userRole.trialPlan,
-      trialUsedAt: userRole.trialUsedAt,
-    })
-    .from(userRole)
-    .where(eq(userRole.userId, uid));
+  // `trial_used_at` (0070) may not exist yet on an environment that deployed
+  // before the migration was applied. Try to add the additive columns, then
+  // fall back to the older stamps so a plans page still renders — a stale
+  // schema must never surface as "Something went wrong".
+  await ensureRecentColumns();
+
+  let rows: TrialRow[];
+  try {
+    rows = await db
+      .select({
+        role: userRole.role,
+        status: userRole.status,
+        trialEndsAt: userRole.trialEndsAt,
+        trialPlan: userRole.trialPlan,
+        trialUsedAt: userRole.trialUsedAt,
+      })
+      .from(userRole)
+      .where(eq(userRole.userId, uid));
+  } catch (error) {
+    if (!isUndefinedColumn(error)) throw error;
+    const legacy = await db
+      .select({
+        role: userRole.role,
+        status: userRole.status,
+        trialEndsAt: userRole.trialEndsAt,
+        trialPlan: userRole.trialPlan,
+      })
+      .from(userRole)
+      .where(eq(userRole.userId, uid));
+    rows = legacy.map((row) => ({ ...row, trialUsedAt: null }));
+  }
 
   const now = Date.now();
   let used = false;
@@ -109,23 +139,38 @@ async function resolveExhibitorTrialEligibility(uid: string): Promise<TrialEligi
 /** Trial eligibility for the signed-in user — drives the monthly plan cards. */
 export async function getMyExhibitorTrialEligibility(): Promise<TrialEligibility> {
   const uid = await requireUserId();
-  return resolveExhibitorTrialEligibility(uid);
+  try {
+    return await resolveExhibitorTrialEligibility(uid);
+  } catch (error) {
+    // The exhibitor plans page must still render if the trial read fails
+    // (stale schema, transient DB error). Don't offer a trial we can't verify.
+    console.error("[trial] could not read exhibitor trial eligibility:", error instanceof Error ? error.message : error);
+    return { eligible: false, reason: "trial_used" };
+  }
 }
 
 /** Account-wide trial state — drives the plans page and subscription hand-off. */
 export async function getMyTrialStatus(): Promise<TrialStatus> {
   const uid = await requireUserId();
-  const usage = await resolveTrialUsage(uid);
-  if (!usage.active) {
-    return { used: usage.used, inTrial: false, plan: null, role: null, daysLeft: 0 };
+  try {
+    const usage = await resolveTrialUsage(uid);
+    if (!usage.active) {
+      return { used: usage.used, inTrial: false, plan: null, role: null, daysLeft: 0 };
+    }
+    return {
+      used: true,
+      inTrial: true,
+      plan: usage.active.plan,
+      role: usage.active.role,
+      daysLeft: Math.max(0, Math.ceil((usage.active.endsAt.getTime() - Date.now()) / DAY_MS)),
+    };
+  } catch (error) {
+    // Last line of defence for the plans page. If the read fails, report the
+    // trial as unavailable (no "Start trial" CTA) rather than throwing into the
+    // dashboard error boundary.
+    console.error("[trial] could not read trial status:", error instanceof Error ? error.message : error);
+    return { used: true, inTrial: false, plan: null, role: null, daysLeft: 0 };
   }
-  return {
-    used: true,
-    inTrial: true,
-    plan: usage.active.plan,
-    role: usage.active.role,
-    daysLeft: Math.max(0, Math.ceil((usage.active.endsAt.getTime() - Date.now()) / DAY_MS)),
-  };
 }
 
 /**
@@ -136,6 +181,10 @@ export async function getMyTrialStatus(): Promise<TrialStatus> {
  */
 export async function startTrial(plan: Plan): Promise<{ trialEndsAt: Date } | { error: string }> {
   const uid = await requireUserId();
+
+  // The trial row writes `trial_used_at`; make sure the additive column exists
+  // before the insert on an environment that is a migration behind.
+  await ensureRecentColumns();
 
   // Determine which role this plan belongs to
   const role = isExhibitorPlan(plan) ? "exhibitor" : "professional";

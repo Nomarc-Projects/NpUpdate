@@ -51,22 +51,41 @@ const PRODUCT_CATEGORIES = [
  * supplied by ExhibitorGate so the category cap here matches the entitlement
  * the buyer actually has even before the company row exists.
  */
-export function ExhibitorOnboardingWizard({ initialPlan }: { initialPlan?: "sme" | "exhibitor" | "key_player" }) {
-  const router = useRouter();
-  const { step, next, prev } = useMultiStep(3);
+type InitialCompany = {
+  name?: string;
+  headquarters?: string;
+  about?: string;
+  companySize?: string;
+  companyType?: string;
+  categories?: string[];
+  registrationNumber?: string;
+  avatarUrl?: string;
+};
 
-  const [name, setName] = useState("");
-  const [headquarters, setHeadquarters] = useState("");
-  const [companySize, setCompanySize] = useState("");
-  const [companyType, setCompanyType] = useState("");
-  const [about, setAbout] = useState("");
-  const [categories, setCategories] = useState<string[]>([]);
-  const [logoPreview, setLogoPreview] = useState<string | null>(null);
+export function ExhibitorOnboardingWizard({ initialPlan, initialStep, initialCompany }: {
+  initialPlan?: "sme" | "exhibitor" | "key_player";
+  initialStep?: number;
+  initialCompany?: InitialCompany;
+}) {
+  const router = useRouter();
+  // Map DB step (1,2,3) to wizard step index (0,1,2). Passing it into the hook
+  // initialises state instead of calling setState during render (which forced
+  // the wizard back to the saved step and broke the Back button).
+  const initialWizardStep = initialStep ? Math.max(0, Math.min(initialStep - 1, 2)) : 0;
+  const { step, next, prev } = useMultiStep(3, initialWizardStep);
+
+  const [name, setName] = useState(initialCompany?.name ?? "");
+  const [headquarters, setHeadquarters] = useState(initialCompany?.headquarters ?? "");
+  const [companySize, setCompanySize] = useState(initialCompany?.companySize ?? "");
+  const [companyType, setCompanyType] = useState(initialCompany?.companyType ?? "");
+  const [about, setAbout] = useState(initialCompany?.about ?? "");
+  const [categories, setCategories] = useState<string[]>(initialCompany?.categories ?? []);
+  const [logoPreview, setLogoPreview] = useState<string | null>(initialCompany?.avatarUrl || null);
   // The uploaded logo's public URL — set once the file lands in R2. Kept apart
   // from `logoPreview` (which shows instantly from a local object URL).
-  const [logoUrl, setLogoUrl] = useState<string | null>(null);
+  const [logoUrl, setLogoUrl] = useState<string | null>(initialCompany?.avatarUrl || null);
   const [logoUploading, setLogoUploading] = useState(false);
-  const [regNumber, setRegNumber] = useState("");
+  const [regNumber, setRegNumber] = useState(initialCompany?.registrationNumber ?? "");
   const [cacFileName, setCacFileName] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
@@ -103,26 +122,47 @@ export function ExhibitorOnboardingWizard({ initialPlan }: { initialPlan?: "sme"
     }
   }
 
-  function goToDocuments() {
+  /**
+   * Persist the form without required-field validation. `nextStep` is the step
+   * the user will be on after this action, so returning to Showcase Product
+   * resumes exactly there.
+   */
+  async function persist(nextStep: "step-1" | "step-2" | "step-3") {
+    await saveCompany({
+      name, headquarters, about, companySize, companyType, categories,
+      industry: categories.length ? categories[0] : undefined,
+      registrationNumber: regNumber,
+      avatarUrl: logoUrl ?? undefined,
+      step: nextStep,
+    });
+  }
+
+  async function goToDocuments() {
     if (!name.trim()) { toast.error("Enter your company name."); return; }
     if (!companyType) { toast.error("Select a company type."); return; }
     if (categories.length === 0) { toast.error("Select at least one product category (shop)."); return; }
     if (categories.length > categoryCap) { toast.error(`Your plan allows up to ${categoryCap} categor${categoryCap === 1 ? "y" : "ies"}.`); return; }
-    next();
+    setSaving(true);
+    try {
+      // They are moving on to documents, so that's where a return should resume.
+      await persist("step-2");
+      next();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Something went wrong. Please try again.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function saveDetails() {
     setSaving(true);
     setSaveStatus("saving");
     try {
-      await saveCompany({
-        name, headquarters, about, companySize, companyType, categories,
-        industry: categories.length ? categories[0] : undefined,
-        avatarUrl: logoUrl ?? undefined,
-      });
+      await persist(step === 0 ? "step-1" : "step-2");
       setSaveStatus("saved");
       toast.success("Details saved.");
     } catch (e) {
+      setSaveStatus("idle");
       toast.error(e instanceof Error ? e.message : "Something went wrong. Please try again.");
     } finally {
       setSaving(false);
@@ -133,11 +173,9 @@ export function ExhibitorOnboardingWizard({ initialPlan }: { initialPlan?: "sme"
     if (logoUploading) { toast.error("Please wait for the logo upload to finish."); return; }
     setPending(true);
     try {
-      await saveCompany({
-        name, headquarters, about, companySize, companyType, categories,
-        industry: categories.length ? categories[0] : undefined,
-        avatarUrl: logoUrl ?? undefined,
-      });
+      // step-3 marks onboarding complete so a return goes straight to product
+      // creation instead of back through profile setup.
+      await persist("step-3");
       // Registration number is a lightweight Tier-2 corporate doc; the CAC
       // certificate file upload isn't wired to storage yet.
       if (regNumber.trim()) {

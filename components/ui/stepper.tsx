@@ -84,8 +84,8 @@ export function StepperCompact({ steps, current, className = "" }: { steps: Step
 }
 
 /** Headless multi-step controller with per-step validation gating. */
-export function useMultiStep(total: number) {
-  const [step, setStep] = useState(0);
+export function useMultiStep(total: number, initialStep = 0) {
+  const [step, setStep] = useState(() => Math.max(0, Math.min(initialStep, total - 1)));
   const next = useCallback((validate?: () => boolean) => {
     if (validate && !validate()) return false;
     setStep((s) => Math.min(s + 1, total - 1));

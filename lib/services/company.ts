@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { and, asc, count, desc, eq, ilike, or, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db/client";
+import { ensureRecentColumns } from "@/lib/db/ensure-columns";
 import { company, companyCertification, product, userRole } from "@/lib/db/schema";
 import { auth } from "@/lib/auth";
 import { requireUserId } from "@/lib/server-user";
@@ -80,9 +81,13 @@ export async function getMyCompany(): Promise<{ data: CompanyData; certification
 export async function saveCompany(input: {
   name?: string; industry?: string; headquarters?: string; about?: string; yearFounded?: string;
   companySize?: string; avatarUrl?: string; companyType?: string; categories?: string[];
-  registrationNumber?: string;
+  registrationNumber?: string; step?: "step-1" | "step-2" | "step-3";
 }) {
   const uid = await requireUserId();
+
+  // The onboarding step lives in a column added after the first deploy; make
+  // sure it exists before any write below references it.
+  if (input.step !== undefined) await ensureRecentColumns();
 
   // Validate category count against plan limit if categories are being updated
   if (input.categories !== undefined) {
@@ -121,6 +126,12 @@ export async function saveCompany(input: {
   // `name` is NOT NULL, and a partial save may not carry one — fall back the
   // same way ensureCompany does.
   else await db.insert(company).values({ ownerUserId: uid, ...fields, name: fields.name ?? "My Company" });
+  // `onboarding_step` is intentionally not part of the Drizzle `company` table
+  // (adding it there would make every company select require the column on
+  // environments that haven't migrated yet). Write it with raw SQL instead.
+  if (input.step !== undefined) {
+    await db.execute(sql`UPDATE company SET onboarding_step = ${input.step} WHERE owner_user_id = ${uid}`);
+  }
   // mirror the logo onto the Better Auth user so the navbar/sidebar avatar matches
   if (input.avatarUrl !== undefined) {
     try { await auth.api.updateUser({ body: { image: input.avatarUrl || "" }, headers: await headers() }); } catch { /* best-effort */ }
