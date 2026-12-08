@@ -95,8 +95,11 @@ export default function ExhibitorPlansPage({ canStartTrial, subscription = null 
     const fromUrl = searchParams.get("billing");
     if (fromUrl && (fromUrl === "monthly" || fromUrl === "biannual" || fromUrl === "annual")) {
       setCycle(fromUrl);
+    } else if (subscription?.billingCycle) {
+      // Open on the term they already bought; the other tabs still compare.
+      setCycle(subscription.billingCycle);
     }
-  }, [searchParams]);
+  }, [searchParams, subscription?.billingCycle]);
 
   const handleCycleChange = (next: BillingCycle) => {
     setCycle(next);
