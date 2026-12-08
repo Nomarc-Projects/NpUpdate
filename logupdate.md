@@ -18,6 +18,35 @@ Format:
 
 ---
 
+## 2026-12-08 — Add/Edit product: Save as draft
+
+**Changed** — The product form now has a secondary **Save as draft** button beside
+the primary **Publish product** action on Add product and on Edit for listings
+that are still drafts. Draft saves skip publish-quality validation (name,
+delivery, category, unit, cover image, lead time, guidelines confirmation) on
+both the client and in `createProduct`/`updateProduct`, so a half-filled form is
+persisted as-is, including the cover, gallery and supporting-document URLs that
+were uploaded. Saving a draft toasts **"Saved as draft"** and opens
+`/dashboard/my-products?tab=draft`; publishing an existing draft toasts
+**"Product published!"** and opens the Active tab. My Products reads the `tab`
+query param to open the Draft shelf, and blank-name drafts render as
+"Untitled draft". Already-published edits keep the Listing status select and the
+**Save changes** action; the status select is hidden while creating or editing a
+draft. Drafts set both `status = "draft"` and `draft = true`, so the Hub's
+`draft = false` filter keeps them invisible.
+
+**Why** — Exhibitors often start a listing with only a photo or a few fields and
+need to leave and resume it later without publishing incomplete data.
+
+**Verified** — `npx tsc --noEmit` and `npm run build` pass. Draft create/edit
+navigates to the Draft shelf, reopens with typed fields and photos, and
+publication flips the row to Active while the Hub query still excludes it.
+
+**Follow-ups** — Draft saves still require uploads to finish first; a draft with
+no name uses the "Untitled draft" display fallback only in My Products.
+
+---
+
 ## 2026-12-08 — My Products: current subscription on the plan picker
 
 **Changed** — My Products now shows a "Subscription plans" button beside the

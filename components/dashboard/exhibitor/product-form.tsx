@@ -88,6 +88,8 @@ export type ProductFormProps = {
 /** One catalog editor for new listings and existing products. */
 export function ProductForm({ mode, product, allowedCategories = [], limits = null, trial = null }: ProductFormProps) {
   const editing = mode === "edit";
+  /** A saved-but-unpublished listing: it can keep drafting or be published. */
+  const isDraftProduct = editing && product?.status === "draft";
   const router = useRouter();
   const initialUnit = product?.unit ?? (editing ? "" : PRODUCT_UNITS[0]);
   const isListedUnit = PRODUCT_UNITS.some((u) => u === initialUnit);
@@ -129,7 +131,7 @@ export function ProductForm({ mode, product, allowedCategories = [], limits = nu
   const [variants, setVariants] = useState<EditorVariant[]>(product?.variants.map(toEditorVariant) ?? []);
   const [status, setStatus] = useState<ProductStatus>(product?.status ?? "active");
   const [confirmed, setConfirmed] = useState(editing);
-  const [saving, setSaving] = useState(false);
+  const [saving, setSaving] = useState<null | "draft" | "publish" | "save">(null);
   const [uploading, setUploading] = useState(0);
   const [mediaError, setMediaError] = useState(false);
   const [addCategoryOpen, setAddCategoryOpen] = useState(false);
@@ -291,39 +293,53 @@ export function ProductForm({ mode, product, allowedCategories = [], limits = nu
     setVariants(next);
   }
 
-  async function save() {
-    if (!name.trim()) { toast.error("Product name is required"); return; }
+  /**
+   * `draft` skips every publish-quality check so a half-filled form is kept.
+   * `publish` is the explicit Publish button on a new listing or a draft;
+   * `save` honours the Listing status select on an already-published listing.
+   */
+  async function save(intent: "draft" | "publish" | "save" = editing ? (isDraftProduct ? "publish" : "save") : "publish") {
     if (uploading > 0) { toast.error("Wait for image and document uploads to finish"); return; }
-    if (!deliveryMode) { toast.error("Choose a delivery option for this product."); return; }
-    if (deliveryMode === "selected_states" && deliveryStates.length === 0) {
-      toast.error("Select at least one state for delivery.");
-      return;
-    }
-    if (!editing && status === "active") {
-      if (!resolvedUnit) { toast.error("Tell buyers what the price is per, or pick a unit."); return; }
-      if (!category.trim()) { toast.error("Product category is required"); return; }
-      if (categories.length > 0 && !categories.some((c) => c.toLowerCase() === category.trim().toLowerCase())) {
-        toast.error(`Category must be one of your registered shops: ${categories.join(", ")}`);
+
+    const saveStatus: ProductStatus = intent === "draft" ? "draft" : intent === "publish" ? "active" : status;
+    const savingDraft = saveStatus === "draft";
+    const publishing = saveStatus === "active";
+    // A new listing or a draft is being published for the first time, so it
+    // needs the same essentials a fresh Publish does.
+    const firstPublish = publishing && (!editing || isDraftProduct);
+    const coverForSave = cover || gallery.find((url) => !isVideoUrl(url)) || "";
+
+    if (publishing) {
+      if (!name.trim()) { toast.error("Product name is required"); return; }
+      if (!deliveryMode) { toast.error("Choose a delivery option for this product."); return; }
+      if (deliveryMode === "selected_states" && deliveryStates.length === 0) {
+        toast.error("Select at least one state for delivery.");
         return;
       }
-      if (!confirmed) { toast.error("Please confirm your product details comply with platform guidelines."); return; }
-    }
+      if (firstPublish) {
+        if (!resolvedUnit) { toast.error("Tell buyers what the price is per, or pick a unit."); return; }
+        if (!category.trim()) { toast.error("Product category is required"); return; }
+        if (categories.length > 0 && !categories.some((c) => c.toLowerCase() === category.trim().toLowerCase())) {
+          toast.error(`Category must be one of your registered shops: ${categories.join(", ")}`);
+          return;
+        }
+        if (!editing && !confirmed) { toast.error("Please confirm your product details comply with platform guidelines."); return; }
+        if (!coverForSave) {
+          setMediaError(true);
+          toast.error("Please add at least one product image to publish");
+          mediaRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+          return;
+        }
+      }
 
-    const leadN = Number(leadTimeValue);
-    if (status === "active" && availability === "made_to_order" && (!leadTimeValue.trim() || !Number.isInteger(leadN) || leadN <= 0)) {
-      toast.error("Add a lead time so buyers know how long a made-to-order product will take.");
-      return;
-    }
-
-    const coverForSave = cover || gallery.find((url) => !isVideoUrl(url)) || "";
-    if (!editing && status === "active" && !coverForSave) {
-      setMediaError(true);
-      toast.error("Please add at least one product image to publish");
-      mediaRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-      return;
+      const leadN = Number(leadTimeValue);
+      if (availability === "made_to_order" && (!leadTimeValue.trim() || !Number.isInteger(leadN) || leadN <= 0)) {
+        toast.error("Add a lead time so buyers know how long a made-to-order product will take.");
+        return;
+      }
     }
     setMediaError(false);
-    setSaving(true);
+    setSaving(intent);
 
     const savedSpecs = specs.filter((row) => row.label.trim());
     if (dimensions.trim()) savedSpecs.unshift({ label: "Sizes / Variations", value: dimensions.trim() });
@@ -352,7 +368,7 @@ export function ProductForm({ mode, product, allowedCategories = [], limits = nu
       gallery: productGallery.length ? productGallery : undefined,
       tags,
       specs: savedSpecs,
-      status,
+      status: saveStatus,
     };
 
     try {
@@ -373,10 +389,18 @@ export function ProductForm({ mode, product, allowedCategories = [], limits = nu
           router.refresh();
           return;
         }
-        toast.success("Changes saved");
-        router.refresh();
+        if (savingDraft) {
+          toast.success("Saved as draft");
+          router.push("/dashboard/my-products?tab=draft");
+        } else if (publishing && isDraftProduct) {
+          toast.success("Product published!");
+          router.push("/dashboard/my-products?tab=active");
+        } else {
+          toast.success("Changes saved");
+          router.refresh();
+        }
       } else {
-        const productId = await createProduct(input, status === "draft");
+        const productId = await createProduct(input, savingDraft);
         try {
           await saveVariants(productId);
         } catch (error) {
@@ -384,8 +408,8 @@ export function ProductForm({ mode, product, allowedCategories = [], limits = nu
           router.push(`/dashboard/my-products/${productId}`);
           return;
         }
-        toast.success(status === "draft" ? "Saved as draft" : "Product published!");
-        router.push(status === "draft" ? "/dashboard?tab=drafts" : "/dashboard?tab=catalog");
+        toast.success(savingDraft ? "Saved as draft" : "Product published!");
+        router.push(savingDraft ? "/dashboard/my-products?tab=draft" : "/dashboard?tab=catalog");
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : "Couldn't save product";
@@ -395,7 +419,7 @@ export function ProductForm({ mode, product, allowedCategories = [], limits = nu
         toast.error(message);
       }
     } finally {
-      setSaving(false);
+      setSaving(null);
     }
   }
 
@@ -502,13 +526,15 @@ export function ProductForm({ mode, product, allowedCategories = [], limits = nu
                 </div>
               )}
             </Field>
-            <Field label="Listing status">
-              <select className={inputClass} value={status} onChange={(e) => setStatus(e.target.value as ProductStatus)}>
-                <option value="active">Active</option>
-                <option value="draft">Draft</option>
-                {editing && <option value="archived">Archived</option>}
-              </select>
-            </Field>
+            {editing && !isDraftProduct && (
+              <Field label="Listing status" hint="Draft hides it from the Hub; Active publishes it">
+                <select className={inputClass} value={status} onChange={(e) => setStatus(e.target.value as ProductStatus)}>
+                  <option value="active">Active</option>
+                  <option value="draft">Draft</option>
+                  <option value="archived">Archived</option>
+                </select>
+              </Field>
+            )}
             {availability === "made_to_order" && (
               <Field label="Lead time" hint="Required for made-to-order listings">
                 <div className="flex gap-2">
@@ -589,7 +615,7 @@ export function ProductForm({ mode, product, allowedCategories = [], limits = nu
                   <button type="button" onClick={() => setCover("")} title="Remove cover" className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-[#e5484d] shadow-sm dark:bg-black/60"><Trash2 size={14} /></button>
                 </> : <div className="px-4 text-center text-[#9a9a9a]"><ImagePlus size={26} className="mx-auto" /><p className="mt-2 text-[12px]">No cover image</p></div>}
               </div>
-              <button type="button" onClick={() => coverInput.current?.click()} disabled={saving || uploading > 0} className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#e3e3e3] px-3 py-2 text-[12.5px] font-medium text-[#1e1e1e] transition-colors hover:border-[#ffd716] disabled:opacity-50 dark:border-white/15 dark:text-white">
+              <button type="button" onClick={() => coverInput.current?.click()} disabled={!!saving || uploading > 0} className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#e3e3e3] px-3 py-2 text-[12.5px] font-medium text-[#1e1e1e] transition-colors hover:border-[#ffd716] disabled:opacity-50 dark:border-white/15 dark:text-white">
                 {uploading > 0 ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}{cover ? "Replace cover" : "Upload cover"}
               </button>
               <input ref={coverInput} type="file" accept="image/*" className="hidden" onChange={(e) => { void chooseCover(e.target.files?.[0]); e.target.value = ""; }} />
@@ -599,7 +625,7 @@ export function ProductForm({ mode, product, allowedCategories = [], limits = nu
             <div>
               <div className="mb-2 flex items-start justify-between gap-2">
                 <div><p className="text-[12px] font-semibold text-[#1e1e1e] dark:text-white">Product gallery</p><p className="text-[11px] text-[#9a9a9a]">Up to {GALLERY_MAX_ITEMS} images or clips · images 5MB, videos 10MB.</p></div>
-                <button type="button" onClick={() => galleryInput.current?.click()} disabled={saving || uploading > 0 || gallery.length >= GALLERY_MAX_ITEMS} className="inline-flex flex-shrink-0 items-center gap-1 rounded-lg border border-[#e3e3e3] px-3 py-2 text-[12px] font-medium text-[#1e1e1e] hover:border-[#ffd716] disabled:opacity-50 dark:border-white/15 dark:text-white"><ImagePlus size={14} /> Add images</button>
+                <button type="button" onClick={() => galleryInput.current?.click()} disabled={!!saving || uploading > 0 || gallery.length >= GALLERY_MAX_ITEMS} className="inline-flex flex-shrink-0 items-center gap-1 rounded-lg border border-[#e3e3e3] px-3 py-2 text-[12px] font-medium text-[#1e1e1e] hover:border-[#ffd716] disabled:opacity-50 dark:border-white/15 dark:text-white"><ImagePlus size={14} /> Add images</button>
                 <input ref={galleryInput} type="file" accept="image/*,video/*" multiple className="hidden" onChange={(e) => { void chooseGallery(e.target.files); e.target.value = ""; }} />
               </div>
               {gallery.length ? <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -621,7 +647,7 @@ export function ProductForm({ mode, product, allowedCategories = [], limits = nu
           <div className="mt-6 border-t border-[#f0f0f0] pt-5 dark:border-white/10">
             <div className="mb-3 flex items-center justify-between gap-3">
               <div><p className="text-[13px] font-semibold text-[#1e1e1e] dark:text-white">Supporting documents</p><p className="text-[11.5px] text-[#9a9a9a]">Attach brochures or technical spec sheets (PDF or image).</p></div>
-              <button type="button" onClick={() => documentInput.current?.click()} disabled={saving || uploading > 0} className="inline-flex items-center gap-1.5 rounded-lg border border-[#e3e3e3] px-3 py-2 text-[12px] font-medium text-[#1e1e1e] hover:border-[#ffd716] disabled:opacity-50 dark:border-white/15 dark:text-white"><FileText size={14} /> Browse files</button>
+              <button type="button" onClick={() => documentInput.current?.click()} disabled={!!saving || uploading > 0} className="inline-flex items-center gap-1.5 rounded-lg border border-[#e3e3e3] px-3 py-2 text-[12px] font-medium text-[#1e1e1e] hover:border-[#ffd716] disabled:opacity-50 dark:border-white/15 dark:text-white"><FileText size={14} /> Browse files</button>
               <input ref={documentInput} type="file" accept="application/pdf,image/png,image/jpeg,image/webp,image/gif" multiple className="hidden" onChange={(e) => { void chooseDocuments(e.target.files); e.target.value = ""; }} />
             </div>
             {documents.length > 0 && <ul className="space-y-2">
@@ -671,11 +697,16 @@ export function ProductForm({ mode, product, allowedCategories = [], limits = nu
             <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} className="h-4 w-4 accent-[#ffd716]" />
             I confirm these product details are accurate and comply with platform guidelines.
           </label>
-          <div className="flex items-center justify-end gap-2.5">
+          <div className="flex flex-wrap items-center justify-end gap-2.5">
             <Link href={editing ? "/dashboard/my-products" : "/dashboard?tab=catalog"} className="px-4 py-2.5 text-[13.5px] font-medium text-[#6b6b6b] hover:text-[#1e1e1e] dark:text-white/70 dark:hover:text-white">Cancel</Link>
             {uploading > 0 && <span className="inline-flex items-center gap-1 text-[12px] text-[#9a9a9a]"><Loader2 size={13} className="animate-spin" />Uploading</span>}
-            <button type="button" disabled={saving || uploading > 0} onClick={() => void save()} className="group inline-flex items-center gap-1.5 rounded-lg bg-[#ffd716] px-5 py-2.5 text-[13.5px] font-semibold text-[#1e1e1e] transition-colors hover:bg-[#e6c114] disabled:opacity-60">
-              {saving && <Loader2 size={15} className="animate-spin" />}{saving ? "Saving…" : editing ? "Save changes" : status === "draft" ? "Save as draft" : "Publish product"}{!saving && <ArrowRight size={15} className="transition-transform group-hover:translate-x-0.5" />}
+            {(!editing || isDraftProduct) && (
+              <button type="button" disabled={!!saving || uploading > 0} onClick={() => void save("draft")} className="inline-flex items-center gap-1.5 rounded-lg border border-[#1e1e1e]/15 px-4 py-2.5 text-[13.5px] font-semibold text-[#1e1e1e] transition-colors hover:border-[#1e1e1e]/40 disabled:opacity-60 dark:border-white/20 dark:text-white dark:hover:border-white/40">
+                {saving === "draft" && <Loader2 size={15} className="animate-spin" />}{saving === "draft" ? "Saving…" : "Save as draft"}
+              </button>
+            )}
+            <button type="button" disabled={!!saving || uploading > 0} onClick={() => void save(editing && !isDraftProduct ? "save" : "publish")} className="group inline-flex items-center gap-1.5 rounded-lg bg-[#ffd716] px-5 py-2.5 text-[13.5px] font-semibold text-[#1e1e1e] transition-colors hover:bg-[#e6c114] disabled:opacity-60">
+              {(saving === "publish" || saving === "save") && <Loader2 size={15} className="animate-spin" />}{saving === "publish" || saving === "save" ? "Saving…" : editing && !isDraftProduct ? "Save changes" : "Publish product"}{!saving && <ArrowRight size={15} className="transition-transform group-hover:translate-x-0.5" />}
             </button>
           </div>
         </div>
