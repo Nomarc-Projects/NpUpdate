@@ -18,6 +18,33 @@ Format:
 
 ---
 
+## 2026-12-08 — My Products: current subscription on the plan picker
+
+**Changed** — My Products now shows a "Subscription plans" button beside the
+plan/usage line for every exhibitor who is not in an active trial, linking to
+the Subscription Plan page. That page now reads the account's live exhibitor
+subscription and marks the held tier with "Your current plan", showing the
+billing option (monthly/bi-annual/annual) and the renewal date; the current
+card has no Subscribe button and reads "Current plan", while the other tiers
+keep Subscribe. The current card's price follows the term actually bought even
+when another billing tab is selected. Billing option comes from the latest
+settled `payment_transaction` for the tier, renewal date from
+`user_role.current_period_end`; a lapsed trial or term reports free, not a
+badge. Added `getExhibitorSubscription()` and its type.
+
+**Why** — Paid and trial-ended exhibitors need a direct, accurate view of what
+they are on and a one-click path to change plans without re-picking the tier
+they already hold.
+
+**Verified** — `npx tsc --noEmit` and `npm run build` pass. Button renders for
+paid/trial-ended, hides during a trial; current tier is locked on all billing
+tabs; other tiers route to checkout with the selected plan/cycle.
+
+**Follow-ups** — Grandfathered subscriptions with no transaction row can't
+show a billing option; they read "not recorded" rather than inventing one.
+
+---
+
 ## 2026-12-08 — Plan cards: Subscribe → payment page, trial → profile/My Products
 
 **Changed** — Exhibitor plan cards now send "Subscribe" to the shared payment

@@ -27,6 +27,7 @@ export default async function MyProductsPage() {
       products={products}
       limits={limits}
       trialEnded={trial?.trialEnded ?? false}
+      inTrial={trial?.inTrial ?? false}
       trial={trial?.inTrial ? { daysLeft: trial.daysLeft, planLabel: PLAN_LABEL[trial.plan] } : null}
     />
   );

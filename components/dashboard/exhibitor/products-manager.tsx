@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { motion, AnimatePresence } from "framer-motion";
-import { Search, Plus, LayoutGrid, List, ChevronRight, ChevronLeft, Package, Download, Upload, Trash2, X, Pencil } from "lucide-react";
+import { Search, Plus, LayoutGrid, List, ChevronRight, ChevronLeft, Package, Download, Upload, Trash2, X, Pencil, CreditCard } from "lucide-react";
 import { naira } from "@/lib/sample-catalog";
 import { setProductStatus, deleteProduct, createProduct, type MyProduct, type ProductStatus } from "@/lib/services/products";
 import { SelectMenu } from "@/components/ui/select-menu";
@@ -189,11 +189,13 @@ function toXls(rows: MyProduct[]) {
   return `<html xmlns:o="urn:schemas-microsoft-com:office:office"><head><meta charset="utf-8"></head><body><table border="1">${body}</table></body></html>`;
 }
 
-export function ProductsManager({ products, limits = null, trialEnded = false, trial = null }: {
+export function ProductsManager({ products, limits = null, trialEnded = false, inTrial = false, trial = null }: {
   products: MyProduct[];
   limits?: ExhibitorLimitSummary | null;
   /** The trial lapsed unpaid — the catalogue is hidden from buyers until they subscribe. */
   trialEnded?: boolean;
+  /** An active 14-day trial hides the plan picker shortcut (they convert from the trial banner). */
+  inTrial?: boolean;
   /** An active 14-day trial — drives the remaining-days banner. */
   trial?: { daysLeft: number; planLabel: string } | null;
 }) {
@@ -272,7 +274,19 @@ export function ProductsManager({ products, limits = null, trialEnded = false, t
       {trial && <TrialActiveBanner daysLeft={trial.daysLeft} planLabel={trial.planLabel} className="mt-4" />}
       {trialEnded && <TrialEndedBanner className="mt-4" />}
 
-      {limits && <div className="mt-4"><PlanLimitBanner limits={limits} /></div>}
+      {(limits || !inTrial) && (
+        <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-stretch">
+          {limits && <div className="min-w-0 flex-1"><PlanLimitBanner limits={limits} /></div>}
+          {!inTrial && (
+            <Link
+              href="/dashboard/plans/exhibitor"
+              className="inline-flex w-full flex-shrink-0 items-center justify-center gap-1.5 rounded-xl border border-[#e3e3e3] bg-white px-4 py-2.5 text-[12.5px] font-semibold text-[#1e1e1e] transition-colors hover:border-[#ffd716] hover:bg-[#fffdf2] sm:w-auto dark:border-white/15 dark:bg-[#1e1e1e] dark:text-white dark:hover:bg-white/5"
+            >
+              <CreditCard size={15} /> Subscription plans
+            </Link>
+          )}
+        </div>
+      )}
 
       {/* tabs */}
       <div className="mt-5 flex items-center gap-1 border-b border-[#ececec] dark:border-white/10 overflow-x-auto no-scrollbar">

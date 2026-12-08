@@ -6,9 +6,26 @@
  * from the module. The async side lives in ./exhibitor-trial.ts.
  */
 
-import type { ExhibitorPlan } from "@/lib/entitlements";
+import type { BillingCycle, ExhibitorPlan } from "@/lib/entitlements";
 
 export const TRIAL_DAYS = 30;
+
+/**
+ * The paid exhibitor subscription in force, for the plan picker's
+ * "Your current plan" card. A trial is reported separately (`inTrial`) so the
+ * picker can keep the conversion CTA on the trial tier instead of disabling it.
+ */
+export type ExhibitorSubscription = {
+  /** The tier in force; "free" when nothing is paid and no trial is running. */
+  plan: ExhibitorPlan;
+  planLabel: string;
+  /** The plan is a running 14-day trial rather than a settled purchase. */
+  inTrial: boolean;
+  /** Billing option of the latest settled purchase; null for a grandfathered or trial plan. */
+  billingCycle: BillingCycle | null;
+  /** End of the paid term — the date the plan renews. Null when not recorded. */
+  renewsAt: Date | null;
+};
 
 export type TrialState = {
   /** No company yet — the caller isn't an exhibitor. */
