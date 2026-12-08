@@ -1,6 +1,7 @@
 import "server-only";
 import { eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
+import { ensureRecentColumns } from "@/lib/db/ensure-columns";
 import { company } from "@/lib/db/schema";
 
 /**
@@ -29,6 +30,7 @@ export async function getOwnCompany(uid: string) {
  */
 export async function getOnboardingStep(uid: string): Promise<string | null> {
   try {
+    await ensureRecentColumns();
     const res = await db.execute(
       sql`SELECT onboarding_step FROM company WHERE owner_user_id = ${uid} LIMIT 1`,
     );
