@@ -22,6 +22,8 @@ import { getMyNotifications, type NotificationRow } from "@/lib/services/notific
 import { getTrialState } from "@/lib/services/exhibitor-trial";
 import type { TrialState } from "@/lib/services/exhibitor-trial-rules";
 import { TrialEndedBanner } from "@/components/dashboard/exhibitor/trial-ended-banner";
+import { TrialActiveBanner } from "@/components/dashboard/exhibitor/trial-active-banner";
+import { PLAN_LABEL } from "@/lib/entitlements";
 import { RecommendationsPanel } from "@/components/dashboard/shared/recommendations-panel";
 import { AdsBoardPanel } from "@/components/dashboard/shared/ads-board-panel";
 import { TourWizardButton } from "@/components/tour/tour-wizard-button";
@@ -367,6 +369,13 @@ export function ExhibitorHome() {
         <TourWizardButton />
       </div>
 
+      {trial?.inTrial && (
+        <TrialActiveBanner
+          daysLeft={trial.daysLeft}
+          planLabel={PLAN_LABEL[trial.plan]}
+          className="mb-6"
+        />
+      )}
       {trial?.trialEnded && <TrialEndedBanner className="mb-6" />}
 
       <div className={cn(!isDrafts && "flex flex-col gap-6 lg:flex-row")}>

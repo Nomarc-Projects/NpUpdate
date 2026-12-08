@@ -21,17 +21,25 @@ export default function BillingVerifyPage() {
   const router = useRouter();
   const params = useSearchParams();
   const reference = params.get("reference") || params.get("tx_ref") || params.get("paymentReference") || "";
+  // The plan is on the callback URL as well as the transaction, so a cancel
+  // that arrives with no reference still returns the buyer to the right plans
+  // screen (exhibitor vs professional).
+  const planParam = params.get("plan");
   const [state, setState] = useState<"checking" | "success" | "failed" | "pending">("checking");
-  const [plan, setPlan] = useState<string | null>(null);
+  const [plan, setPlan] = useState<string | null>(planParam);
 
   const plansHref = isExhibitorPlan(plan) ? "/dashboard/plans/exhibitor" : "/dashboard/plans";
+  // Stable fallback for early exits (no reference / verification threw), based
+  // on the plan carried on the callback URL rather than the state we may not
+  // have set yet.
+  const fallbackHref = isExhibitorPlan(planParam) ? "/dashboard/plans/exhibitor" : "/dashboard/plans";
 
   useEffect(() => {
     // A gateway cancel can omit the reference entirely. Send the buyer back to
     // plan selection with the same notice a failed verification gets.
     if (!reference) {
       setState("failed");
-      const id = setTimeout(() => router.replace("/dashboard/plans?payment=cancelled"), 1200);
+      const id = setTimeout(() => router.replace(`${fallbackHref}?payment=cancelled`), 1200);
       return () => clearTimeout(id);
     }
 
@@ -59,7 +67,7 @@ export default function BillingVerifyPage() {
       }
     }).catch(() => {
       setState("failed");
-      redirect = setTimeout(() => router.replace("/dashboard/plans?payment=failed"), 1800);
+      redirect = setTimeout(() => router.replace(`${fallbackHref}?payment=failed`), 1800);
     });
 
     run();
@@ -67,7 +75,7 @@ export default function BillingVerifyPage() {
       if (retry) clearTimeout(retry);
       if (redirect) clearTimeout(redirect);
     };
-  }, [reference, router]);
+  }, [reference, router, fallbackHref]);
 
   const successExhibitor = state === "success" && isExhibitorPlan(plan);
   const ui = {

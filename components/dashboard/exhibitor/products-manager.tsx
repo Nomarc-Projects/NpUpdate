@@ -16,6 +16,7 @@ import { Pagination } from "@/components/ui/pagination";
 import { r2Url } from "@/lib/r2-public";
 import { PlanLimitBanner } from "@/components/dashboard/exhibitor/plan-limit-banner";
 import { TrialEndedBanner } from "@/components/dashboard/exhibitor/trial-ended-banner";
+import { TrialActiveBanner } from "@/components/dashboard/exhibitor/trial-active-banner";
 import type { ExhibitorLimitSummary } from "@/lib/services/exhibitor-trial-rules";
 import { parseDeliveryMode } from "@/lib/product-delivery";
 
@@ -188,11 +189,13 @@ function toXls(rows: MyProduct[]) {
   return `<html xmlns:o="urn:schemas-microsoft-com:office:office"><head><meta charset="utf-8"></head><body><table border="1">${body}</table></body></html>`;
 }
 
-export function ProductsManager({ products, limits = null, trialEnded = false }: {
+export function ProductsManager({ products, limits = null, trialEnded = false, trial = null }: {
   products: MyProduct[];
   limits?: ExhibitorLimitSummary | null;
   /** The trial lapsed unpaid — the catalogue is hidden from buyers until they subscribe. */
   trialEnded?: boolean;
+  /** An active 14-day trial — drives the remaining-days banner. */
+  trial?: { daysLeft: number; planLabel: string } | null;
 }) {
   const router = useRouter();
   const [list, setList] = useState(products);
@@ -266,6 +269,7 @@ export function ProductsManager({ products, limits = null, trialEnded = false }:
         />
       </DashBanner>
 
+      {trial && <TrialActiveBanner daysLeft={trial.daysLeft} planLabel={trial.planLabel} className="mt-4" />}
       {trialEnded && <TrialEndedBanner className="mt-4" />}
 
       {limits && <div className="mt-4"><PlanLimitBanner limits={limits} /></div>}

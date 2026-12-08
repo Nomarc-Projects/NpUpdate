@@ -74,7 +74,10 @@ export async function startCheckout(plan: Plan, cycle: BillingCycle, preferred?:
   const session = await auth.api.getSession({ headers: await headers() });
   const email = session?.user?.email ?? "";
   await db.insert(paymentTransaction).values({ userId: uid, plan, cycle, amount, provider: provider.name, reference, status: "pending" });
-  const callbackUrl = `${APP_URL}/dashboard/billing/verify?reference=${reference}`;
+  // Carry the plan on the callback too: a gateway cancel can return with no
+  // reference, and the callback page then still knows which plans screen
+  // (exhibitor vs professional) to send the buyer back to.
+  const callbackUrl = `${APP_URL}/dashboard/billing/verify?reference=${reference}&plan=${plan}`;
   try {
     const { checkoutUrl } = await provider.init({ email, amountNaira: amount, reference, callbackUrl, metadata: { uid, plan, cycle } });
     return { checkoutUrl };
