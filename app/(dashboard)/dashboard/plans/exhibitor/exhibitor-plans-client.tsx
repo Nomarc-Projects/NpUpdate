@@ -46,7 +46,28 @@ function getTagline(plan: ExhibitorPlan): string {
   }
 }
 
-export default function ExhibitorPlansPage({ canStartTrial }: { canStartTrial: boolean }) {
+export type ExhibitorSubscriptionView = {
+  plan: ExhibitorPlan;
+  planLabel: string;
+  inTrial: boolean;
+  billingCycle: BillingCycle | null;
+  /** ISO timestamp so the Date survives the server → client boundary. */
+  renewsAt: string | null;
+};
+
+const CYCLE_LABEL: Record<BillingCycle, string> = {
+  monthly: "Monthly",
+  biannual: "Bi-annual",
+  annual: "Annual",
+};
+
+const fmtRenewal = (iso: string) =>
+  new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+
+export default function ExhibitorPlansPage({ canStartTrial, subscription = null }: {
+  canStartTrial: boolean;
+  subscription?: ExhibitorSubscriptionView | null;
+}) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { theme, resolvedTheme, setTheme } = useTheme();
@@ -54,6 +75,20 @@ export default function ExhibitorPlansPage({ canStartTrial }: { canStartTrial: b
   const [mounted, setMounted] = useState(false);
   const [busy, setBusy] = useState<ExhibitorPlan | null>(null);
   const paymentStatus = searchParams.get("payment");
+
+  // Only a real tier is "current"; "free" keeps every card on the Subscribe path.
+  const current = subscription && subscription.plan !== "free" ? subscription : null;
+  const currentIsPaid = !!current && !current.inTrial;
+  const currentDetails = current
+    ? [
+        current.inTrial
+          ? "Free trial"
+          : current.billingCycle
+            ? `Billed ${CYCLE_LABEL[current.billingCycle].toLowerCase()}`
+            : null,
+        !current.inTrial && current.renewsAt ? `Renews ${fmtRenewal(current.renewsAt)}` : null,
+      ].filter(Boolean)
+    : [];
 
   useEffect(() => {
     setMounted(true);
@@ -106,6 +141,17 @@ export default function ExhibitorPlansPage({ canStartTrial }: { canStartTrial: b
 
         <PaymentStatusBanner status={paymentStatus} />
 
+        {current && (
+          <div className={`mb-6 rounded-2xl border px-4 py-3 text-[12.5px] leading-relaxed ${
+            isDark
+              ? "border-[#FFD400]/40 bg-[#FFD400]/10 text-neutral-200"
+              : "border-[#FFD400] bg-[#fffbe6] text-neutral-800"
+          }`}>
+            <p className="font-bold">Your current plan: {current.planLabel}</p>
+            {currentDetails.length > 0 && <p className="mt-0.5 opacity-80">{currentDetails.join(" · ")}</p>}
+          </div>
+        )}
+
         <div className="flex justify-center mb-8">
           <div className={`flex w-full max-w-md sm:inline-flex sm:w-auto bg-white border border-neutral-200 rounded-full p-1 shadow-xs ${isDark ? "bg-[#1e1e1e] border-neutral-800" : ""}`}>
             {CYCLES.map((c) => {
@@ -132,14 +178,21 @@ export default function ExhibitorPlansPage({ canStartTrial }: { canStartTrial: b
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
           {TIERS.map((tier) => {
             const plan = tier.plan;
-            const price = planPrice(plan, cycle);
-            const saving = cycleSaving(plan, cycle);
+            const isCurrent = currentIsPaid && current?.plan === plan;
+            const isTrialTier = !!current?.inTrial && current.plan === plan;
+            // The current plan's price must describe the term they actually
+            // bought, even while the visitor is comparing other billing tabs.
+            const cardCycle = isCurrent && current?.billingCycle ? current.billingCycle : cycle;
+            const price = planPrice(plan, cardCycle);
+            const saving = cycleSaving(plan, cardCycle);
             const features = getFeatures(plan);
             const isPopular = tier.popular;
             const isKeyPlayer = plan === "key_player";
 
             const cardBase = "rounded-2xl overflow-hidden flex flex-col justify-between transition-all duration-200";
-            const cardStyles = isPopular
+            const cardStyles = isCurrent
+              ? "bg-white border-2 border-[#16a34a] shadow-md relative ring-2 ring-[#16a34a]/20"
+              : isPopular
               ? "bg-white border-2 border-[#FFD400] shadow-md relative"
               : isKeyPlayer
               ? "bg-neutral-900 border border-neutral-800 shadow-lg text-white"
@@ -149,7 +202,9 @@ export default function ExhibitorPlansPage({ canStartTrial }: { canStartTrial: b
 
             const isSME = plan === "sme";
 
-            const headerStyles = isPopular
+            const headerStyles = isCurrent
+              ? "bg-[#f0fdf4] p-5 border-b border-[#16a34a]/30"
+              : isPopular
               ? "bg-[#FFD400] p-5 border-b border-[#FFD400]"
               : isKeyPlayer
               ? "bg-[#1C1C1C] p-5 border-b border-neutral-800"
@@ -159,13 +214,13 @@ export default function ExhibitorPlansPage({ canStartTrial }: { canStartTrial: b
               ? "bg-neutral-800 p-5 border-b border-neutral-700"
               : "bg-neutral-100 p-5 border-b border-neutral-200";
 
-            const titleColor = isKeyPlayer ? "text-[#FFD400]" : isSME ? "text-white" : "text-neutral-900";
-            const subtitleColor = isSME ? "text-black" : isKeyPlayer ? "text-neutral-400" : isDark ? "text-neutral-500" : "text-neutral-600";
-            const bodyBg = isSME ? "bg-neutral-100" : "";
-            const featureColor = isKeyPlayer ? "text-neutral-300" : isSME ? "text-neutral-700" : isDark ? "text-neutral-400" : "text-neutral-700";
-            const checkColor = isKeyPlayer ? "text-neutral-400" : isDark ? "text-neutral-600" : "text-neutral-800";
-            const priceColor = isSME ? "text-black" : isKeyPlayer ? "text-white" : "text-neutral-900";
-            const intervalColor = isSME ? "text-black" : isKeyPlayer ? "text-neutral-400" : "text-neutral-400";
+            const titleColor = isCurrent ? "text-neutral-900" : isKeyPlayer ? "text-[#FFD400]" : isSME ? "text-white" : "text-neutral-900";
+            const subtitleColor = isCurrent ? "text-neutral-600" : isSME ? "text-black" : isKeyPlayer ? "text-neutral-400" : isDark ? "text-neutral-500" : "text-neutral-600";
+            const bodyBg = isCurrent ? "bg-white" : isSME ? "bg-neutral-100" : "";
+            const featureColor = isCurrent ? "text-neutral-700" : isKeyPlayer ? "text-neutral-300" : isSME ? "text-neutral-700" : isDark ? "text-neutral-400" : "text-neutral-700";
+            const checkColor = isCurrent ? "text-[#16803c]" : isKeyPlayer ? "text-neutral-400" : isDark ? "text-neutral-600" : "text-neutral-800";
+            const priceColor = isCurrent ? "text-neutral-900" : isSME ? "text-black" : isKeyPlayer ? "text-white" : "text-neutral-900";
+            const intervalColor = isCurrent ? "text-neutral-500" : isSME ? "text-black" : isKeyPlayer ? "text-neutral-400" : "text-neutral-400";
             const buttonStyles = isPopular
               ? "w-full bg-[#FFD400] hover:bg-[#ebd000] text-neutral-900 font-semibold py-2.5 rounded-xl transition-colors text-xs mb-8 cursor-pointer"
               : isKeyPlayer
@@ -188,41 +243,75 @@ export default function ExhibitorPlansPage({ canStartTrial }: { canStartTrial: b
 
                 <div className={`p-6 flex-1 flex flex-col justify-between ${bodyBg}`}>
                   <div>
+                    {(isCurrent || isTrialTier) && (
+                      <div className="mb-3 flex flex-wrap gap-2">
+                        {isCurrent && (
+                          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#dcfce7] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#16803c]">
+                            <Check size={11} /> Your current plan
+                          </span>
+                        )}
+                        {isTrialTier && (
+                          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#fef3c7] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#8a7400]">
+                            <Clock size={11} /> Trial active
+                          </span>
+                        )}
+                      </div>
+                    )}
+
                     <p className={`text-xs mb-3 font-medium ${subtitleColor}`}>{getTagline(plan)}</p>
 
-                    {(cycle === "biannual" || cycle === "annual") && (
+                    {!isCurrent && (cardCycle === "biannual" || cardCycle === "annual") && (
                       <div className="mb-2">
                         <span className={`${badgeColor} text-[10px] font-bold px-2.5 py-1 rounded-full uppercase tracking-wider`}>
-                          {cycle === "annual" ? "2 Months Free" : "1 Month Free"}
+                          {cardCycle === "annual" ? "2 Months Free" : "1 Month Free"}
                         </span>
                       </div>
                     )}
 
                     <div className="flex items-baseline gap-1.5 mb-6">
                       <span className={`text-3xl font-extrabold ${priceColor}`}>{naira(price)}</span>
-                      <span className={`text-xs ${intervalColor}`}>{cycle === "monthly" ? "billed monthly" : cycle === "biannual" ? "billed bi-annually" : "billed annually"}</span>
+                      <span className={`text-xs ${intervalColor}`}>{cardCycle === "monthly" ? "billed monthly" : cardCycle === "biannual" ? "billed bi-annually" : "billed annually"}</span>
                     </div>
+
+                    {isCurrent && (
+                      <div className="mb-4 rounded-xl border border-[#dcfce7] bg-[#f0fdf4] px-3 py-2 text-[11.5px] leading-relaxed text-[#16803c]">
+                        <p className="font-semibold">
+                          {current?.billingCycle ? `Billed ${CYCLE_LABEL[current.billingCycle].toLowerCase()}` : "Billing option not recorded"}
+                        </p>
+                        <p>{current?.renewsAt ? `Renews ${fmtRenewal(current.renewsAt)}` : "Renewal date not recorded"}</p>
+                      </div>
+                    )}
+
                     <div className="space-y-2">
-                      {canStartTrial && (
-                        <button
-                          disabled={busy === plan}
-                          onClick={() => startTrialForPlan(plan)}
-                          className="w-full py-2.5 rounded-xl text-xs font-semibold transition-colors disabled:cursor-not-allowed bg-[#16a34a] text-white hover:bg-[#15803d]"
-                        >
-                          {busy === plan
-                            ? "Starting…"
-                            : <span className="inline-flex items-center justify-center gap-1.5"><Clock size={12} /> Start 14-day free trial</span>}
-                        </button>
+                      {isCurrent ? (
+                        // The plan they already hold is not a purchase target.
+                        <div className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#dcfce7] bg-[#dcfce7] py-2.5 text-xs font-semibold text-[#16803c]">
+                          <Check size={13} /> Current plan
+                        </div>
+                      ) : (
+                        <>
+                          {canStartTrial && (
+                            <button
+                              disabled={busy === plan}
+                              onClick={() => startTrialForPlan(plan)}
+                              className="w-full py-2.5 rounded-xl text-xs font-semibold transition-colors disabled:cursor-not-allowed bg-[#16a34a] text-white hover:bg-[#15803d]"
+                            >
+                              {busy === plan
+                                ? "Starting…"
+                                : <span className="inline-flex items-center justify-center gap-1.5"><Clock size={12} /> Start 14-day free trial</span>}
+                            </button>
+                          )}
+                          <button
+                            disabled={busy === plan}
+                            // Carry the chosen plan and billing cycle to the payment
+                            // page so the buyer never has to pick them again.
+                            onClick={() => router.push(`/dashboard/plans/checkout?plan=${plan}&billing=${cycle}`)}
+                            className={buttonStyles}
+                          >
+                            {busy === plan ? "Processing…" : "Subscribe"}
+                          </button>
+                        </>
                       )}
-                      <button
-                        disabled={busy === plan}
-                        // Carry the chosen plan and billing cycle to the payment
-                        // page so the buyer never has to pick them again.
-                        onClick={() => router.push(`/dashboard/plans/checkout?plan=${plan}&billing=${cycle}`)}
-                        className={buttonStyles}
-                      >
-                        {busy === plan ? "Processing…" : "Subscribe"}
-                      </button>
                     </div>
                   </div>
 

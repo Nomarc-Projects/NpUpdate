@@ -1,12 +1,12 @@
 "use server";
 
-import { and, count, eq } from "drizzle-orm";
+import { and, count, desc, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { ensureRecentColumns } from "@/lib/db/ensure-columns";
-import { company, product, userRole } from "@/lib/db/schema";
+import { company, paymentTransaction, product, userRole } from "@/lib/db/schema";
 import { requireUserId } from "@/lib/server-user";
 import { asExhibitorPlan, getNextPlan, PLAN_LABEL, type ExhibitorPlan } from "@/lib/entitlements";
-import { type ExhibitorLimitSummary, type TrialState } from "@/lib/services/exhibitor-trial-rules";
+import { type ExhibitorLimitSummary, type ExhibitorSubscription, type TrialState } from "@/lib/services/exhibitor-trial-rules";
 import {
   EXHIBITOR_CATEGORY_CAP,
   getExhibitorTotalListingCap,
@@ -164,6 +164,62 @@ export async function getTrialState(): Promise<TrialState> {
     canPublish,
     reason
   };
+}
+
+/**
+ * The exhibitor's paid subscription, as the plan picker needs it: current tier,
+ * billing option and renewal date. A trial wins over any stale plan slug on the
+ * row, and a lapsed trial/term is reported as free so the picker never badges a
+ * plan the account no longer holds.
+ */
+export async function getExhibitorSubscription(): Promise<ExhibitorSubscription> {
+  const uid = await requireUserId();
+
+  const trial = await getActiveTrial(uid, "exhibitor");
+  if (trial) {
+    const plan = trial.plan as ExhibitorPlan;
+    return { plan, planLabel: PLAN_LABEL[plan], inTrial: true, billingCycle: null, renewsAt: null };
+  }
+
+  const [row] = await db
+    .select({
+      plan: userRole.plan,
+      currentPeriodEnd: userRole.currentPeriodEnd,
+      trialEndsAt: userRole.trialEndsAt,
+    })
+    .from(userRole)
+    .where(and(eq(userRole.userId, uid), eq(userRole.role, "exhibitor"), eq(userRole.status, "active")))
+    .limit(1);
+
+  const plan = asExhibitorPlan(row?.plan);
+  const periodEnd = row?.currentPeriodEnd ?? null;
+  // A trial writes the plan slug but no period end; its old stamp proves the
+  // row is a used trial, not a grandfathered subscription. This mirrors the
+  // expiry rule in resolveExhibitorPlan().
+  const lapsedTrial = !periodEnd && !!row?.trialEndsAt;
+  const live = plan !== "free" && !lapsedTrial && (!periodEnd || periodEnd.getTime() > Date.now());
+  if (!live) {
+    return { plan: "free", planLabel: PLAN_LABEL.free, inTrial: false, billingCycle: null, renewsAt: null };
+  }
+
+  // The billing option isn't stored on the role row — it belongs to the
+  // purchase. Use the latest settled purchase of this tier; a subscription that
+  // predates the transactions table has no row and reports null.
+  const [tx] = await db
+    .select({ cycle: paymentTransaction.cycle })
+    .from(paymentTransaction)
+    .where(and(
+      eq(paymentTransaction.userId, uid),
+      eq(paymentTransaction.plan, plan),
+      eq(paymentTransaction.status, "success"),
+    ))
+    .orderBy(desc(paymentTransaction.createdAt))
+    .limit(1)
+    .catch(() => []);
+
+  const cycle = tx?.cycle;
+  const billingCycle = cycle === "monthly" || cycle === "biannual" || cycle === "annual" ? cycle : null;
+  return { plan, planLabel: PLAN_LABEL[plan], inTrial: false, billingCycle, renewsAt: periodEnd };
 }
 
 /**
