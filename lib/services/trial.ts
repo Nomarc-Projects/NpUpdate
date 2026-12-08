@@ -6,6 +6,7 @@ import { db } from "@/lib/db/client";
 import { ensureRecentColumns, isUndefinedColumn } from "@/lib/db/ensure-columns";
 import { userRole } from "@/lib/db/schema";
 import { requireUserId } from "@/lib/server-user";
+import { getOnboardingStep, getOwnCompany } from "@/lib/company-internal";
 import { isStackableRole, type StackableRole } from "@/lib/roles-internal";
 import { type Plan, asExhibitorPlan, isExhibitorPlan } from "@/lib/entitlements";
 import {
@@ -179,7 +180,13 @@ export async function getMyTrialStatus(): Promise<TrialStatus> {
  * the account that tier's limits until the trial lapses.
  * Returns the trial end date.
  */
-export async function startTrial(plan: Plan): Promise<{ trialEndsAt: Date } | { error: string }> {
+export type StartTrialResult =
+  /** `next` is where the flow continues: profile setup, or My Products when the
+   *  company profile is already complete. */
+  | { trialEndsAt: Date; next: "/dashboard/add-product" | "/dashboard/my-products" }
+  | { error: string };
+
+export async function startTrial(plan: Plan): Promise<StartTrialResult> {
   const uid = await requireUserId();
 
   // The trial row writes `trial_used_at`; make sure the additive column exists
@@ -233,12 +240,36 @@ export async function startTrial(plan: Plan): Promise<{ trialEndsAt: Date } | { 
       },
     });
 
+  // Where the flow continues. A finished company profile goes straight to My
+  // Products; everything else continues with profile setup. Decided here (not
+  // in the client) so a completed profile is never sent back through the wizard.
+  let next: "/dashboard/add-product" | "/dashboard/my-products" = "/dashboard/add-product";
+  if (isExhibitorPlan(plan)) {
+    try {
+      const company = await getOwnCompany(uid);
+      if (company) {
+        const step = await getOnboardingStep(uid);
+        // `step-3` is the wizard's completion stamp. Profiles created before
+        // the column existed read as null; treat a populated business identity
+        // as complete so legacy exhibitors aren't sent back through setup.
+        const legacyComplete =
+          step === null &&
+          !!company.name &&
+          (!!company.companyType || (company.categories?.length ?? 0) > 0);
+        if (step === "step-3" || legacyComplete) next = "/dashboard/my-products";
+      }
+    } catch {
+      // Never block a started trial on the routing lookup — default to setup.
+    }
+  }
+
   // The next request should see the new role/trial immediately (the plans
-  // screen navigates straight to company profile setup).
+  // screen navigates straight on to profile setup or My Products).
   revalidatePath("/dashboard/add-product");
+  revalidatePath("/dashboard/my-products");
   revalidatePath("/dashboard/plans");
   revalidatePath("/dashboard/plans/exhibitor");
-  return { trialEndsAt };
+  return { trialEndsAt, next };
 }
 
 /**

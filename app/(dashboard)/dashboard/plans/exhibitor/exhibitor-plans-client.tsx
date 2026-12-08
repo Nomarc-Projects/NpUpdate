@@ -9,7 +9,6 @@ import {
   EXHIBITOR_CATEGORY_CAP,
   getExhibitorTotalListingCap,
 } from "@/lib/services/exhibitor-plan-rules";
-import { startCheckout } from "@/lib/services/billing";
 import { startTrial } from "@/lib/services/trial";
 import { toast } from "sonner";
 import { PaymentStatusBanner } from "@/components/dashboard/payment-status-banner";
@@ -80,10 +79,11 @@ export default function ExhibitorPlansPage({ canStartTrial }: { canStartTrial: b
         setBusy(null);
         return;
       }
-      toast.success(`14-day trial started! Enjoy ${PLAN_LABEL[plan]} features until ${new Date(res.trialEndsAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}.`);
-      // Straight to company profile setup (or the product form if it already
-      // exists) — never back to plans or a "come back later" screen.
-      router.push("/dashboard/add-product");
+      toast.success("Your 14-day free trial has started.");
+      // Profile already complete → My Products; otherwise continue with company
+      // profile setup. The server picks the destination so a completed profile
+      // is never sent back through the wizard.
+      router.push(res.next);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Couldn't start trial");
       setBusy(null);
@@ -203,7 +203,7 @@ export default function ExhibitorPlansPage({ canStartTrial }: { canStartTrial: b
                       <span className={`text-xs ${intervalColor}`}>{cycle === "monthly" ? "billed monthly" : cycle === "biannual" ? "billed bi-annually" : "billed annually"}</span>
                     </div>
                     <div className="space-y-2">
-                      {cycle === "monthly" && canStartTrial && (
+                      {canStartTrial && (
                         <button
                           disabled={busy === plan}
                           onClick={() => startTrialForPlan(plan)}
@@ -216,27 +216,9 @@ export default function ExhibitorPlansPage({ canStartTrial }: { canStartTrial: b
                       )}
                       <button
                         disabled={busy === plan}
-                        onClick={async () => {
-                          setBusy(plan);
-                          try {
-                            const res = await startCheckout(plan, cycle);
-                            if (res.error) {
-                              toast.error(res.error);
-                              return;
-                            }
-                            if (res.checkoutUrl) {
-                              window.location.href = res.checkoutUrl;
-                              return;
-                            } else if (res.demo) {
-                              router.push("/dashboard/add-product");
-                              return;
-                            }
-                          } catch (e) {
-                            toast.error(e instanceof Error ? e.message : "Couldn't start checkout");
-                          } finally {
-                            setBusy(null);
-                          }
-                        }}
+                        // Carry the chosen plan and billing cycle to the payment
+                        // page so the buyer never has to pick them again.
+                        onClick={() => router.push(`/dashboard/plans/checkout?plan=${plan}&billing=${cycle}`)}
                         className={buttonStyles}
                       >
                         {busy === plan ? "Processing…" : "Subscribe"}

@@ -18,6 +18,33 @@ Format:
 
 ---
 
+## 2026-12-08 — Plan cards: Subscribe → payment page, trial → profile/My Products
+
+**Changed** — Exhibitor plan cards now send "Subscribe" to the shared payment
+page (`/dashboard/plans/checkout?plan=…&billing=…`) instead of opening a gateway
+session from the card, so the chosen plan, billing cycle and price are shown
+there and carried through; success continues to profile setup/product creation
+and a failed or cancelled payment returns to the plans page with the banner.
+The checkout callback URL now includes the plan, so a gateway cancel that
+arrives without a reference still returns to the exhibitor plans screen.
+"Start 14-day free trial" shows the required "Your 14-day free trial has
+started." message and navigates to profile setup, or to My Products when the
+company profile is already complete (decided server-side in `startTrial`,
+including legacy profiles with no `onboarding_step` stamp). The exhibitor
+dashboard now shows a remaining-days trial banner, and the generic plans view
+no longer no-ops when "Subscribe" is pressed on the tier an active trial is
+running on.
+
+**Why** — The ticket requires the buyer not to re-pick the plan, no payment
+step for trials, correct failure/cancel routing, and a visible days-left
+countdown.
+
+**Verified** — `npx tsc --noEmit` and `npm run build` pass.
+
+**Follow-ups** — Production needs a redeploy to pick this up.
+
+---
+
 ## 2026-12-08 — Plans page no longer 500s on a stale schema; onboarding resume
 
 **Changed** — `/dashboard/plans` and `/dashboard/plans/exhibitor` were crashing

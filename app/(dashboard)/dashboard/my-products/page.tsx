@@ -3,7 +3,7 @@ import { ExhibitorGate } from "@/components/dashboard/onboarding/exhibitor-gate"
 import { getMyProducts } from "@/lib/services/products";
 import { getExhibitorLimitSummary, getTrialState } from "@/lib/services/exhibitor-trial";
 import { getViewer } from "@/lib/viewer-server";
-import { can } from "@/lib/entitlements";
+import { can, PLAN_LABEL } from "@/lib/entitlements";
 
 export const metadata = { title: "Products" };
 
@@ -22,5 +22,12 @@ export default async function MyProductsPage() {
     getExhibitorLimitSummary().catch(() => null),
     getTrialState().catch(() => null),
   ]);
-  return <ProductsManager products={products} limits={limits} trialEnded={trial?.trialEnded ?? false} />;
+  return (
+    <ProductsManager
+      products={products}
+      limits={limits}
+      trialEnded={trial?.trialEnded ?? false}
+      trial={trial?.inTrial ? { daysLeft: trial.daysLeft, planLabel: PLAN_LABEL[trial.plan] } : null}
+    />
+  );
 }

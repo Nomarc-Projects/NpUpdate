@@ -97,7 +97,10 @@ export function PlansView({ demoMode = false, unavailable = false, professionalE
   const summary = ladders.map((l) => `${l.title}: ${PLAN_LABEL[l.current]}`).join(" · ");
 
   async function choose(plan: Plan, role: StackableRole, current: Plan) {
-    if (plan === current) return;
+    // A paid tier that matches the current one can still be a conversion: an
+    // active trial writes the plan slug, so "Subscribe" on the trial tier must
+    // reach checkout rather than no-op. Free stays a no-op when already free.
+    if (plan === current && plan === "free") return;
     // Free = downgrade inline; paid = go to the checkout flow (Plans → Checkout → Receipt).
     if (plan === "free") {
       setBusy("free");
@@ -125,10 +128,10 @@ export function PlansView({ demoMode = false, unavailable = false, professionalE
         setBusy(null);
         return;
       }
-      toast.success(`14-day trial started! Enjoy ${PLAN_LABEL[plan]} features until ${new Date(res.trialEndsAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}.`);
-      // Exhibitor trials continue straight to profile setup / products. The
-      // professional ladder still needs the refreshed plan view.
-      if (isExhibitorPlan(plan)) { router.push("/dashboard/add-product"); return; }
+      toast.success("Your 14-day free trial has started.");
+      // Exhibitor trials continue to profile setup (or My Products when the
+      // profile is already complete). The professional ladder just refreshes.
+      if (isExhibitorPlan(plan)) { router.push(res.next); return; }
       setTimeout(() => window.location.reload(), 1200);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Couldn't start trial");
